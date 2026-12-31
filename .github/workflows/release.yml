@@ -43,16 +43,20 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob
+          import re
           import zipfile
 
           path = glob.glob("dist/*.zip")[0]
+          countries_js = open("src/data/countries.js", encoding="utf-8").read()
+          expected_flags = len(re.findall(r'^\s*"[^"]+":\s*"[a-z]{2}",?\s*$', countries_js, re.M))
+          assert expected_flags > 0, "could not determine expected flag count"
           with zipfile.ZipFile(path) as archive:
               assert archive.testzip() is None, "corrupt zip entry"
               names = archive.namelist()
               for required in ("manifest.json", "src/background.js", "src/content.js", "src/content.css", "assets/icons/ACPC.png"):
                   assert required in names, f"missing {required}"
               flags = [name for name in names if name.startswith("assets/flags/") and name.endswith(".png")]
-              assert len(flags) == 206, f"expected 206 flags, found {len(flags)}"
+              assert len(flags) == expected_flags, f"expected {expected_flags} flags, found {len(flags)}"
           print(f"{path}: {len(names)} files, {len(flags)} flags, archive OK")
           PY
 
