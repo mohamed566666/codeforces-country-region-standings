@@ -97,7 +97,7 @@ const codes = dataSandbox.self.CFCS_COUNTRY_CODES || {};
 const regionLib = dataSandbox.self.CFCSRegionLib;
 const regions = Array.from(dataSandbox.self.CFCS_ICPC_REGIONS || []);
 
-if (countries.length !== 206) fail(`expected 206 countries, found ${countries.length}`);
+if (countries.length !== 205) fail(`expected 205 countries, found ${countries.length}`);
 if (new Set(countries).size !== countries.length) fail("duplicate country names");
 if (!regionLib) fail("CFCSRegionLib missing after loading data scripts");
 
