@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Country flags**: every participant row now shows a 24×24 flag next to the handle in
   both Country and ICPC Region views. In Country view the selected country's flag also
   replaces the globe tile in the panel header.
-- **Bundled flag assets**: all 206 Codeforces countries and territories have local PNG
+- **Bundled flag assets**: all 205 Codeforces countries and territories have local PNG
   flags in `assets/flags/<code>.png` with a country-to-code map in
   `src/data/countries.js`. No external image requests are made.
 - **Contest-time rank colors** (Codeforces default): handle colors and rating pills now
@@ -44,12 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The currently cached contest is refetched once; cached profiles are reused.
 - **Pagination, search, "Go to my row" and shared `?page=` links** now respect the
   selected page size.
+- **Country dataset**: the bundled country and flag lists contain 205 countries and
+  territories (ICPC Europe: 51); validation, unit tests and documentation are aligned
+  with it.
 
 ### Fixed
 
 - Flag images are loaded from extension-local URLs on every Codeforces standings page.
-- Region membership dataset includes every one of the 206 Codeforces countries (with
-  the five uninhabited territories intentionally left unmapped).
+- Region membership dataset is consistent with the bundled 205-country list (with the
+  five uninhabited territories intentionally left unmapped).
 
 ### Earlier releases
 
