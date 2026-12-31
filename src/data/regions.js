@@ -84,7 +84,7 @@ self.CFCS_ICPC_REGIONS = [
       "Czechia", "Denmark", "Estonia", "Faroe Islands",
       "Finland", "France", "Germany", "Gibraltar",
       "Greece", "Guernsey", "Hungary", "Iceland",
-      "Ireland", "Isle of Man", "Israel", "Italy",
+      "Ireland", "Isle of Man", "Italy",
       "Jersey", "Kosovo", "Latvia", "Liechtenstein",
       "Lithuania", "Luxembourg", "Malta", "Moldova",
       "Monaco", "Montenegro", "Netherlands", "North Macedonia",
