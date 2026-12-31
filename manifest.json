@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "Codeforces Country & Region Standings",
+  "short_name": "CF Country & Region",
+  "version": "1.5.0",
+  "minimum_chrome_version": "111",
+  "description": "View Codeforces contest standings by country or ICPC region with flags, contest-time rank colors, configurable page sizes, first-solver highlights, progressive loading, and native submission popups.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://codeforces.com/*"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://codeforces.com/contest/*/standings*"],
+      "js": ["src/history-bridge.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://codeforces.com/contest/*/standings*"],
+      "js": [
+        "src/data/countries.js",
+        "src/data/regions.js",
+        "src/lib.js",
+        "src/content.js"
+      ],
+      "css": ["src/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/icons/ACPC.png", "assets/flags/*.png"],
+      "matches": ["https://codeforces.com/*"]
+    }
+  ],
+  "action": {
+    "default_title": "Codeforces Country & Region Standings",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  }
+}

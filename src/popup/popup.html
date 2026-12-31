@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Codeforces Country &amp; Region Standings</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="pp-head">
+      <span class="pp-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+        </svg>
+      </span>
+      <div class="pp-head-copy">
+        <h1>Country &amp; Region</h1>
+        <p>Codeforces standings by country &amp; ICPC region</p>
+      </div>
+    </header>
+
+    <main class="pp-main">
+      <section class="pp-card" aria-labelledby="pp-current-label">
+        <div class="pp-label" id="pp-current-label">Current tab</div>
+        <div class="pp-current" id="pp-current">
+          <span class="pp-dot" id="pp-dot" aria-hidden="true"></span>
+          <span id="pp-current-text">Checking this tab…</span>
+        </div>
+        <button type="button" class="pp-btn pp-btn-primary" id="pp-open" hidden>
+          Open Country &amp; Region
+        </button>
+      </section>
+
+      <section class="pp-card" aria-labelledby="pp-defaults-label">
+        <div class="pp-label" id="pp-defaults-label">Defaults</div>
+        <div class="pp-grid">
+          <div class="pp-field">
+            <label class="pp-sublabel" for="pp-view">View</label>
+            <select id="pp-view" class="pp-select">
+              <option value="country">Country</option>
+              <option value="region">ICPC Region</option>
+            </select>
+          </div>
+          <div class="pp-field">
+            <label class="pp-sublabel" for="pp-country">Country</label>
+            <select id="pp-country" class="pp-select"></select>
+          </div>
+        </div>
+        <p class="pp-hint" id="pp-default-hint">
+          Country view shows one country at a time. Auto-detect reads your logged-in Codeforces
+          profile, then falls back to the last country you viewed.
+        </p>
+      </section>
+
+      <section class="pp-card pp-cache" aria-labelledby="pp-cache-label">
+        <div class="pp-cache-copy">
+          <div class="pp-label" id="pp-cache-label">Local cache</div>
+          <div class="pp-stats" id="pp-stats">Checking…</div>
+        </div>
+        <button type="button" class="pp-btn pp-btn-ghost" id="pp-clear">Clear</button>
+      </section>
+    </main>
+
+    <footer class="pp-foot">
+      Standings come from the public Codeforces API. Only the current contest and a reusable
+      profile cache are stored locally.
+    </footer>
+
+    <script src="../data/countries.js"></script>
+    <script src="../data/regions.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
