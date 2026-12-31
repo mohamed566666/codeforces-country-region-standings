@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.5.0] - 2026-01-01
+
+### Added
+
+- **Country flags**: every participant row now shows a 24×24 flag next to the handle in
+  both Country and ICPC Region views. In Country view the selected country's flag also
+  replaces the globe tile in the panel header.
+- **Bundled flag assets**: all 206 Codeforces countries and territories have local PNG
+  flags in `assets/flags/<code>.png` with a country-to-code map in
+  `src/data/countries.js`. No external image requests are made.
+- **Contest-time rank colors** (Codeforces default): handle colors and rating pills now
+  use each participant's rating at the time of the contest (`oldRating` from
+  `contest.ratingChanges`) instead of their current rating. Unrated-at-contest
+  participants appear gray with no rating pill. Running contests and missing rating
+  data fall back to current ratings.
+- **Rows per page selector**: the pager lets you choose 30, 50, 100 or 200 rows. The
+  default is now **30 rows per page** for faster rendering and progressive previews.
+  The preference is saved in `chrome.storage.local`.
+- **Repository tooling**: `scripts/validate.mjs` (manifest, dataset and asset checks),
+  `scripts/package.mjs` (zero-dependency deterministic ZIP builder), `npm` scripts,
+  and Node unit tests for flag coverage.
+- **Documentation and community files**: rewritten README with screenshots,
+  `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+  issue forms, pull-request template, and CI/release GitHub Actions workflows.
+
+### Changed
+
+- **Repository layout**: extension source moved under `src/` (`src/background.js`,
+  `src/content.js`, `src/content.css`, `src/history-bridge.js`, `src/lib.js`,
+  `src/data/`, `src/popup/`), icons and flags under `assets/`, tests under `tests/`,
+  and tooling under `scripts/`.
+- **Manifest paths** updated for the new layout; `web_accessible_resources` now exposes
+  `assets/icons/ACPC.png` and `assets/flags/*.png`.
+- **Contest cache version bumped to 3** so cached snapshots store contest-time ratings.
+  The currently cached contest is refetched once; cached profiles are reused.
+- **Pagination, search, "Go to my row" and shared `?page=` links** now respect the
+  selected page size.
+
+### Fixed
+
+- Flag images are loaded from extension-local URLs on every Codeforces standings page.
+- Region membership dataset includes every one of the 206 Codeforces countries (with
+  the five uninhabited territories intentionally left unmapped).
+
+### Earlier releases
+
+Internal releases `1.0.0`–`1.4.0` introduced country and ICPC region classification,
+progressive loading, the single-contest cache, first-solver highlights, ACPC branding,
+both ICPC-style and Codeforces-style scoring, and native Codeforces submission
+history/source popups. Version `1.5.0` is the first publicly versioned release.
+
+[Unreleased]: https://github.com/mohamed566666/codeforces-country-region-standings/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/mohamed566666/codeforces-country-region-standings/releases/tag/v1.5.0

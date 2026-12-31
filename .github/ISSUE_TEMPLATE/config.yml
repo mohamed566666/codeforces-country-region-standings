@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage questions and documentation
+    url: https://github.com/mohamed566666/codeforces-country-region-standings#readme
+    about: Check the README for install steps, features, permissions, and limitations.
+  - name: Report a security vulnerability
+    url: https://github.com/mohamed566666/codeforces-country-region-standings/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.
