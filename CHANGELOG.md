@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-01-01
+
 ### Added
 
 - **Country flags**: every participant row now shows a 24×24 flag next to the handle in
@@ -55,3 +57,6 @@ Internal releases `1.0.0`–`1.4.0` introduced country and ICPC region classific
 progressive loading, the single-contest cache, first-solver highlights, ACPC branding,
 both ICPC-style and Codeforces-style scoring, and native Codeforces submission
 history/source popups. Version `1.5.0` is the first publicly versioned release.
+
+[Unreleased]: https://github.com/mohamed566666/codeforces-country-region-standings/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/mohamed566666/codeforces-country-region-standings/releases/tag/v1.5.0
