@@ -62,13 +62,13 @@ src/
   history-bridge.js           MAIN-world bridge for native history/source popups
   lib.js                      Shared pure helpers (loadable in browser and Node)
   data/
-    countries.js              206 Codeforces country names + flag codes
+    countries.js              205 Codeforces country names + flag codes
     regions.js                8 ICPC regions, country mapping, alias helpers
   popup/
     popup.html|css|js         Toolbar popup (current tab, defaults, cache)
 assets/
   icons/                      Extension icons (16/32/48/128) + ACPC.png
-  flags/                      206 bundled 24x24 PNG flags (<code>.png)
+  flags/                      205 bundled 24x24 PNG flags (<code>.png)
 tests/
   lib.test.mjs                Unit tests for shared helpers
   regions.test.mjs            Unit tests for regions, mapping, aliases
@@ -254,14 +254,14 @@ Content Security Policy.
 
 ## Datasets and assets
 
-- `src/data/countries.js` — `self.CFCS_COUNTRIES` (206 names, sorted) and
+- `src/data/countries.js` — `self.CFCS_COUNTRIES` (205 names, sorted) and
   `self.CFCS_COUNTRY_CODES` (name → two-letter flag code).
 - `src/data/regions.js` — `self.CFCS_ICPC_REGIONS` (8 ICPC regions) and
   `self.CFCSRegionLib` with `get`, `regionForCountry`, `canonical`, and alias helpers.
   Five uninhabited territories are intentionally unmapped: Antarctica, British Indian
   Ocean Territory, Heard Island and McDonald Islands, South Georgia and the South Sandwich
   Islands, and United States Minor Outlying Islands.
-- `assets/flags/` — one 24×24 PNG per country code (206 files, ~148 KiB total), all
+- `assets/flags/` — one 24×24 PNG per country code (205 files, ~144 KiB total), all
   bundled locally. Most come from Codeforces' own 24×24 flag set; modern flags missing
   from that set (CW, XK, SX, SS) are normalized from flagcdn; the historical
   Serbia and Montenegro flag is generated locally.

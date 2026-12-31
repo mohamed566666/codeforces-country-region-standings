@@ -37,7 +37,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Table and visualization
 
-- **Country flags** — bundled 24×24 PNG flags for all **206** Codeforces countries and territories:
+- **Country flags** — bundled 24×24 PNG flags for all **205** Codeforces countries and territories:
   - **Country view**: the selected country's flag replaces the globe tile in the panel header, and every row shows that flag next to the handle.
   - **ICPC Region view**: every row shows the participant's own country flag (for example Egyptian, Tunisian, and Palestinian flags in ACPC).
   - Flags are local extension assets; no external image requests are made.
@@ -85,9 +85,9 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 | --- | --- |
 | ![Loading remaining profiles with a preview table](docs/screenshots/progressive-loading.png) | ![Codeforces source-code popup opened from the table](docs/screenshots/source-code-popup.png) |
 
-| Your position and auto-detection | Toolbar popup |
+| Your row highlighted with the `YOU` tag | Toolbar popup |
 | --- | --- |
-| ![Your position banner with the highlight on your row](docs/screenshots/your-position.png) | ![Extension popup with defaults and cache controls](docs/screenshots/popup.png) |
+| ![Your row highlighted with the YOU tag](docs/screenshots/your-position.png) | ![Extension popup with defaults and cache controls](docs/screenshots/popup.png) |
 
 ---
 
@@ -191,7 +191,7 @@ The region view uses the eight ICPC regions (2025–26 structure). Countries are
 | Asia East | `ASIA_EAST` | China, Hong Kong, Macao, Mongolia, North Korea. | 5 |
 | Asia Pacific | `ASIA_PACIFIC` | East Asia, Southeast Asia, and Oceania (Japan, South Korea, Taiwan, Vietnam, Thailand, Indonesia, Australia, New Zealand, Pacific islands, …). | 34 |
 | Asia West | `ASIA_WEST` | India, Bangladesh, Pakistan, Afghanistan, Bhutan, Iran, Nepal, Sri Lanka. | 8 |
-| Europe | `EUROPE` | ICPC Europe (CERC, NWERC, SEERC, SWERC), including Turkey, Cyprus, Ukraine, and Moldova. | 52 |
+| Europe | `EUROPE` | ICPC Europe (CERC, NWERC, SEERC, SWERC), including Turkey, Cyprus, Ukraine, and Moldova. | 51 |
 | Latin America | `LATIN_AMERICA` | Mexico, Central America, the Caribbean, and South America. | 38 |
 | North America | `NORTH_AMERICA` | United States, Canada, and nearby North Atlantic territories (Bermuda, Greenland, Saint Pierre and Miquelon). | 5 |
 | Northern Eurasia | `NORTHERN_EURASIA` | Armenia, Azerbaijan, Belarus, Georgia, Kazakhstan, Kyrgyzstan, Russia, Tajikistan, Turkmenistan, Uzbekistan. | 10 |
@@ -233,7 +233,7 @@ Notes:
 | --- | --- |
 | `storage` | Popup default view/country, last-viewed country/region, and rows-per-page preference. |
 | `https://codeforces.com/*` | Run the content script on contest standings pages and fetch the public Codeforces API from the service worker. |
-| `web_accessible_resources` (`assets/icons/ACPC.png`, `assets/flags/*.png` for `https://codeforces.com/*`) | Lets the standings panel display the bundled ACPC logo and 206 local country flags. |
+| `web_accessible_resources` (`assets/icons/ACPC.png`, `assets/flags/*.png` for `https://codeforces.com/*`) | Lets the standings panel display the bundled ACPC logo and 205 local country flags. |
 
 Cached standings and profiles live in your browser's IndexedDB. There is **no telemetry, tracking, analytics, or third-party server**.
 
@@ -269,7 +269,7 @@ codeforces-country-region-standings/
 │       └── popup.html|css|js     Toolbar popup (current tab, defaults, cache)
 ├── assets/
 │   ├── icons/                    Extension icons (16, 32, 48, 128) + ACPC.png
-│   └── flags/                    Bundled 24×24 PNG flags for all 206 countries/territories
+│   └── flags/                    Bundled 24×24 PNG flags for all 205 countries/territories
 ├── tests/
 │   ├── lib.test.mjs              Unit tests for shared helpers
 │   ├── regions.test.mjs          Unit tests for ICPC region mapping and aliases

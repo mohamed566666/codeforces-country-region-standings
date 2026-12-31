@@ -12,7 +12,7 @@ const countries = Array.from(sandbox.self.CFCS_COUNTRIES);
 const codes = sandbox.self.CFCS_COUNTRY_CODES;
 
 test("every Codeforces country has a flag code and bundled 24x24 PNG flag", () => {
-  assert.equal(countries.length, 206);
+  assert.equal(countries.length, 205);
   assert.equal(Object.keys(codes).length, countries.length);
   const flagDir = path.join(root, "assets", "flags");
   const files = fs.readdirSync(flagDir).filter((f) => f.endsWith(".png"));
