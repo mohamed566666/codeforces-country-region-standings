@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish GitHub Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check tag matches manifest version
+        run: |
+          VERSION="$(node -p "require('./manifest.json').version")"
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match manifest version ${VERSION}"
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Validate and test
+        run: npm run check
+
+      - name: Package extension
+        run: npm run package
+
+      - name: Verify packaged archive
+        run: |
+          python3 - <<'PY'
+          import glob
+          import zipfile
+
+          path = glob.glob("dist/*.zip")[0]
+          with zipfile.ZipFile(path) as archive:
+              assert archive.testzip() is None, "corrupt zip entry"
+              names = archive.namelist()
+              for required in ("manifest.json", "src/background.js", "src/content.js", "src/content.css", "assets/icons/ACPC.png"):
+                  assert required in names, f"missing {required}"
+              flags = [name for name in names if name.startswith("assets/flags/") and name.endswith(".png")]
+              assert len(flags) == 206, f"expected 206 flags, found {len(flags)}"
+          print(f"{path}: {len(names)} files, {len(flags)} flags, archive OK")
+          PY
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/codeforces-country-region-standings-v${VERSION}.zip" \
+            --title "Codeforces Country & Region Standings ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
