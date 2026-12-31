@@ -191,7 +191,7 @@ The region view uses the eight ICPC regions (2025–26 structure). Countries are
 | Asia East | `ASIA_EAST` | China, Hong Kong, Macao, Mongolia, North Korea. | 5 |
 | Asia Pacific | `ASIA_PACIFIC` | East Asia, Southeast Asia, and Oceania (Japan, South Korea, Taiwan, Vietnam, Thailand, Indonesia, Australia, New Zealand, Pacific islands, …). | 34 |
 | Asia West | `ASIA_WEST` | India, Bangladesh, Pakistan, Afghanistan, Bhutan, Iran, Nepal, Sri Lanka. | 8 |
-| Europe | `EUROPE` | ICPC Europe (CERC, NWERC, SEERC, SWERC), including Turkey, Cyprus, Israel, Ukraine, and Moldova. | 52 |
+| Europe | `EUROPE` | ICPC Europe (CERC, NWERC, SEERC, SWERC), including Turkey, Cyprus, Ukraine, and Moldova. | 52 |
 | Latin America | `LATIN_AMERICA` | Mexico, Central America, the Caribbean, and South America. | 38 |
 | North America | `NORTH_AMERICA` | United States, Canada, and nearby North Atlantic territories (Bermuda, Greenland, Saint Pierre and Miquelon). | 5 |
 | Northern Eurasia | `NORTHERN_EURASIA` | Armenia, Azerbaijan, Belarus, Georgia, Kazakhstan, Kyrgyzstan, Russia, Tajikistan, Turkmenistan, Uzbekistan. | 10 |
