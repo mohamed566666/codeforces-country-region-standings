@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Validate, test & package (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Validate manifest, datasets and repository files
+        run: npm run validate
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Package extension
+        run: npm run package
+
+      - name: Verify packaged archive
+        run: |
+          python3 - <<'PY'
+          import glob
+          import zipfile
+
+          path = glob.glob("dist/*.zip")[0]
+          with zipfile.ZipFile(path) as archive:
+              assert archive.testzip() is None, "corrupt zip entry"
+              names = archive.namelist()
+              for required in ("manifest.json", "src/background.js", "src/content.js", "src/content.css", "assets/icons/ACPC.png"):
+                  assert required in names, f"missing {required}"
+              flags = [name for name in names if name.startswith("assets/flags/") and name.endswith(".png")]
+              assert len(flags) == 206, f"expected 206 flags, found {len(flags)}"
+          print(f"{path}: {len(names)} files, {len(flags)} flags, archive OK")
+          PY
+
+      - name: Upload extension package
+        if: matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
