@@ -1236,6 +1236,22 @@
     });
   }
 
+  /** Display label and profile/team link for the first solver row of a problem. */
+  function firstSolverLink(row) {
+    if (!row) return null;
+    const members = row.members || [];
+    const isTeam = members.length > 1 || Boolean(row.teamId) || Boolean(row.teamName);
+    if (isTeam && row.teamName) {
+      return {
+        text: String(row.teamName),
+        href: row.teamId ? `/team/${encodeURIComponent(row.teamId)}` : ""
+      };
+    }
+    const handle = members.length ? String(members[0][0] || "") : "";
+    if (!handle) return null;
+    return { text: handle, href: `/profile/${encodeURIComponent(handle)}` };
+  }
+
   function buildTable(pageRows, start, firstRows) {
     const data = state.data;
     const contest = data.contest || {};
@@ -1262,6 +1278,7 @@
     headRow.append(th("=", { class: "cfcs-col-score", title: isICPC ? "Solved" : "Points" }));
     if (isICPC) headRow.append(th("Penalty", { class: "cfcs-col-penalty" }));
     if (showHacks) headRow.append(th("*", { class: "cfcs-col-hacks", title: "Hacks (+ successful / − unsuccessful)" }));
+    const leadingColumns = headRow.children.length;
 
     problems.forEach((problem) => {
       const [problemIndex, problemName, problemRating, problemPoints] = problem;
@@ -1283,7 +1300,64 @@
     });
 
     thead.append(headRow);
-    table.append(thead);
+
+    // Second header row: the handle (or team) that solved each problem first in
+    // the current classification. Shown only once final data is available.
+    if (Array.isArray(firstRows) && firstRows.some(Boolean)) {
+      const scope = scopeShortLabel();
+      const firstRow = h("tr", { class: "cfcs-first-solver-row" });
+      const caption = h("th", {
+        class: "cfcs-first-solver-caption",
+        title: `First participant to solve each problem in ${scope}`,
+        attrs: { colspan: String(leadingColumns) }
+      });
+      caption.appendChild(
+        h("span", { class: "cfcs-first-solver-caption-inner" }, [
+          h("span", { class: "cfcs-legend-swatch", attrs: { "aria-hidden": "true" } }),
+          h("span", { class: "cfcs-first-solver-caption-text", text: `First to solve in ${scope}` })
+        ])
+      );
+      firstRow.appendChild(caption);
+
+      problems.forEach((problem, i) => {
+        const problemIndex = problem[0];
+        const solverRow = firstRows[i] || null;
+        const solver = firstSolverLink(solverRow);
+        const result = solverRow && (solverRow.results || [])[i];
+        const time =
+          result && typeof result[2] === "number" && Number.isFinite(result[2]) ? result[2] : null;
+        const cell = h("th", {
+          class: "cfcs-col-prob cfcs-first-solver-cell",
+          title: solver
+            ? `First to solve in ${scope}: ${solver.text}${time != null ? ` · ${Lib.formatTime(time)}` : ""}`
+            : `No one in ${scope} solved ${problemIndex}`,
+          attrs: { scope: "col" }
+        });
+        if (solver) {
+          const linkOpts = {
+            class: "cfcs-first-solver-link",
+            text: solver.text,
+            attrs: { "data-cfcs": "first-solver", "data-cfcs-problem": String(problemIndex) }
+          };
+          cell.appendChild(
+            solver.href ? h("a", { ...linkOpts, href: solver.href }) : h("span", linkOpts)
+          );
+        } else {
+          cell.appendChild(
+            h("span", {
+              class: "cfcs-first-solver-empty",
+              text: "—",
+              attrs: { "aria-hidden": "true" }
+            })
+          );
+        }
+        firstRow.appendChild(cell);
+      });
+
+      thead.appendChild(firstRow);
+    }
+
+    table.appendChild(thead);
 
     const tbody = h("tbody");
     pageRows.forEach((row, i) => {

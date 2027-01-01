@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **First-solver handles under problem columns**: a second header row in the standings
+  table shows the handle (or team name) of the first participant to solve each problem in
+  the selected country or ICPC region, directly below the problem letter. Handles link to
+  the profile/team page, long labels truncate with the full handle and solve time in the
+  tooltip, and unsolved problems show `—`. The row stays hidden during progressive loading
+  and appears when final data arrives.
+
+### Changed
+
+- **README screenshots refreshed** to show the first-solver handles row.
+
 ## [1.5.0] - 2026-01-01
 
 ### Added

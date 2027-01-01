@@ -694,6 +694,69 @@
   color: #8494a8;
 }
 
+/* first-solver row: handle of the earliest solver under each problem column */
+.cfcs-table th.cfcs-first-solver-caption {
+  padding: 5px 10px 5px 12px;
+  background: #edf7f0;
+  color: #2f6b45;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cfcs-first-solver-caption-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.cfcs-first-solver-caption-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cfcs-table th.cfcs-first-solver-cell {
+  padding: 4px 4px 5px;
+  background: #edf7f0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.25;
+}
+
+.cfcs-first-solver-link,
+.cfcs-table th a.cfcs-first-solver-link {
+  display: block;
+  max-width: 64px;
+  margin: 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #0e6b33;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: none;
+}
+
+.cfcs-table th a.cfcs-first-solver-link:hover,
+.cfcs-table th a.cfcs-first-solver-link:focus-visible {
+  color: #0a5527;
+  text-decoration: underline;
+}
+
+.cfcs-first-solver-empty {
+  display: block;
+  color: #9aabbe;
+  font-weight: 600;
+}
+
 .cfcs-rank-cell {
   font-size: 13.5px;
   font-weight: 700;
