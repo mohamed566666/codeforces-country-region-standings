@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Submission history lookups no longer depend on internal `problemId` attributes**
+  from the hidden native standings table. The bridge now fetches the participant's contest
+  history and filters per-problem popups by each event's problem link (`A`, `B`, …),
+  fixing "No submissions for this problem." being shown for solved problems when the live
+  table layout made harvested ids point at the wrong problem. Every problem cell remains
+  clickable regardless of the native table.
+
 ## [1.6.1] - 2027-01-01
 
 ### Fixed

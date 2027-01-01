@@ -219,12 +219,12 @@ The content script owns everything the user sees on a standings page:
     prompt.
   - Region: popup default country's region → logged-in profile country's region → last
     viewed region → last country's region → prompt.
-- **Popups:** cells carry Codeforces-compatible `data-participantid`, `data-contestid`,
-  and `data-problemid` attributes. Clicking a green score, double-clicking or Ctrl+clicking
-  a problem cell posts a message to the main-world bridge. Internal `problemId` values are
-  harvested from the hidden native standings table by matching the header labels
-  (`A`, `B`, …) against the contest's problem list, so an unexpected extra column cannot
-  shift them; missing ids are filled from the first standings page when needed.
+- **Popups:** rows carry `participantid` and `contestid`, and every problem cell carries
+  `data-cfcs-problem` (the problem index, e.g. `A`, `B`, `A1`). Clicking a green score,
+  double-clicking or Ctrl+clicking a problem cell posts a message to the main-world bridge.
+  No internal `problemId` harvesting is needed: the bridge requests the participant's
+  contest history and filters per-problem popups by the problem link inside each event,
+  which works regardless of how the native standings table is laid out.
 
 ### 4. Main-world bridge (`src/history-bridge.js`)
 
@@ -238,18 +238,20 @@ The isolated content script sends:
 window.postMessage({
   __cfcsStandings: "history",
   kind: "problem" | "contestant",
-  participantId, problemId, contestId, loggedIn
+  participantId, problemIndex, contestId, loggedIn
 }, "*")
 ```
 
-The bridge validates `event.source === window`, the `__cfcsStandings` marker, and numeric
-IDs, performs the form POST with the CSRF token, and renders the popup the same way
-Codeforces' native scripts do: `ROOM` events (the `00:00:00` entry that starts every
-response) are skipped in per-problem history and shown as *"Participant has been assigned
-to the room X"* in contestant history; `SUBMIT`, `PROBLEM_LOCK`, `CHALLENGE_BY_PARTY`,
-and `CHALLENGE_FOR_PARTY` events are rendered with their verdicts and
-submission/challenge links; and a response with no displayable events shows *"No
-submissions for this problem."* instead of a bare timestamp. Clicking a submission ID
+The bridge validates `event.source === window`, the `__cfcsStandings` marker, numeric
+participant/contest ids and the problem index, POSTs `{ participantId }` to
+`/data/standings` with the CSRF token, filters events for `problem` requests by their
+`problem` link (`A`, `B`, …), and renders the popup the same way Codeforces' native scripts
+do: `ROOM` events (the `00:00:00` entry that starts every response) are skipped in
+per-problem history and shown as *"Participant has been assigned to the room X"* in
+contestant history; `SUBMIT`, `PROBLEM_LOCK`, `CHALLENGE_BY_PARTY`, and
+`CHALLENGE_FOR_PARTY` events are rendered with their verdicts and submission/challenge
+links; and a response with no displayable events shows *"No submissions for this
+problem."* instead of a bare timestamp. Clicking a submission ID
 inside that popup opens the source view through the bridge itself. If Codeforces rejects
 `/data/submitSource` for anonymous users, it shows a login hint instead of failing
 silently. It avoids inline script injection and `eval`, so it works under Codeforces'
