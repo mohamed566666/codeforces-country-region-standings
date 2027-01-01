@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Codeforces Country & Region Standings",
   "short_name": "CF Country & Region",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "minimum_chrome_version": "111",
-  "description": "View Codeforces contest standings by country or ICPC region with flags, contest-time rank colors, configurable page sizes, first-solver highlights, progressive loading, and native submission popups.",
+  "description": "View Codeforces contest standings by country or ICPC region with flags, contest-time rank colors, configurable page sizes, first-solver handles and highlights, progressive loading, and native submission popups.",
   "permissions": ["storage"],
   "host_permissions": ["https://codeforces.com/*"],
   "background": {
