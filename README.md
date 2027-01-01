@@ -101,7 +101,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Option A — Install a release (recommended)
 
-1. Download the latest `codeforces-country-region-standings-v1.6.1.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
+1. Download the latest `codeforces-country-region-standings-v1.6.2.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
 2. Extract the zip into a folder (the archive root contains `manifest.json`).
 3. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 4. Click **Load unpacked** and select the extracted folder.
@@ -113,7 +113,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 git clone https://github.com/mohamed566666/codeforces-country-region-standings.git
 ```
 
-Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.6.1.zip` locally.
+Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.6.2.zip` locally.
 
 ### Open it on Codeforces
 
@@ -221,7 +221,7 @@ Notes:
   4. As soon as the quick batch and rating changes resolve, the worker sends an early preview and the table renders immediately — marked `48+ participants` with a **“Loading remaining Codeforces profiles… N%”** strip. The remaining batches keep running in parallel; when they finish, the table, rankings, and counts update automatically to exact values with no page reload. A shared `?page=2` link keeps its requested page and shows it once the final data arrives.
   5. A finished contest snapshot is saved only after all batches complete. Revisits then open from cache almost instantly.
 - **Region classification, flags, first-solver handles and highlights, and page size are completely local**: once profiles are loaded, each row's country is mapped to its ICPC region in the content script, flags are bundled extension images, and the earliest accepted time per problem (plus the handle shown under each problem column) is computed over the selected country/region rows. Switching between a country and a region, between regions, searching, paginating, and changing rows per page make **zero extra API calls**.
-- **Submission popups stay native**: the normalized contest cache stores each row's `participantId`; internal `problemId` values are harvested from the hidden native standings table (with a first-standings-page fallback for problems missing on the current page). Cells carry the same `participantId` / `contestId` / `problemId` attributes as Codeforces, and `src/history-bridge.js` runs in the page's main world to drive Codeforces' own popup and `/data/standings` + `/data/submitSource` requests. It works under Codeforces' Content Security Policy without inline script injection.
+- **Submission popups stay native**: the normalized contest cache stores each row's `participantId`, and problem cells carry their problem index (`A`, `B`, …). Opening a problem popup fetches the participant's contest history from `/data/standings` and keeps the events whose problem link matches the clicked column, so lookups never depend on internal `problemId` attributes from Codeforces' hidden standings table (which can shift on some table layouts). `src/history-bridge.js` runs in the page's main world to drive Codeforces' own popup and `/data/standings` + `/data/submitSource` requests; it works under Codeforces' Content Security Policy without inline script injection.
 - **Renamed handles are handled correctly**: `user.info` returns one entry per requested handle in order, but renamed users are returned under their new handle. The worker zips results back to the requested handles, so old contest rows still get their country/rating.
 - **Caching** (IndexedDB `cfcs-db`, local to the extension):
   - **one contest snapshot at a time** — opening contest B deletes contest A's cached snapshot before loading B; legacy multi-contest caches are cleaned automatically on startup/popup open;

@@ -181,6 +181,31 @@
     }
   }
 
+  /** Problem index ("A", "B", "A1", ...) from a /data/standings event's problem link. */
+  function eventProblemIndex(event) {
+    const html = String((event && event.problem) || "");
+    if (!html) return "";
+    try {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const link = doc.querySelector("a[href*='/problem/']");
+      if (link) {
+        const href = String(link.getAttribute("href") || "");
+        const match = /\/problem\/([^/?#]+)/.exec(href);
+        if (match) {
+          try {
+            return decodeURIComponent(match[1]);
+          } catch (_) {
+            return match[1];
+          }
+        }
+        return String(link.textContent || "").trim();
+      }
+      return String((doc.body && doc.body.textContent) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
   /**
    * Render a /data/standings event list the same way Codeforces' native popups do.
    * Returns how many events produced visible content.
@@ -254,12 +279,13 @@
     window.Codeforces.facebox(".history-div");
     $(".history-div .indicator").show();
 
-    const payload = { participantId: request.participantId };
-    if (isProblem) payload.problemId = request.problemId;
-
+    // Fetch the participant's full contest history (no internal problemId needed)
+    // and, for a problem cell, keep only the events belonging to that problem.
+    // Internal problem ids cannot be read reliably from the hidden native table
+    // on every Codeforces layout, so we never depend on them.
     postForm(
       "/data/standings",
-      payload,
+      { participantId: request.participantId },
       function (response) {
         const historyDiv = $("#facebox .history-div");
         historyDiv.find(".indicator").hide();
@@ -270,8 +296,18 @@
           return;
         }
 
+        let events = response;
+        if (isProblem) {
+          const problemIndex = String(request.problemIndex || "").toUpperCase();
+          events = response.filter(function (event) {
+            if (!event) return false;
+            if (String(event.type || "").toUpperCase() === "ROOM") return false;
+            return eventProblemIndex(event).toUpperCase() === problemIndex;
+          });
+        }
+
         const challengeBase = "/contest/" + encodeURIComponent(request.contestId) + "/challenge/";
-        const shown = renderHistoryEvents($, historyDiv, response, {
+        const shown = renderHistoryEvents($, historyDiv, events, {
           isProblem: isProblem,
           challengeBase: challengeBase
         });
@@ -305,11 +341,12 @@
     if (!/^\d+$/.test(String(data.participantId || ""))) return;
     if (!/^\d+$/.test(String(data.contestId || ""))) return;
     if (data.kind === "problem") {
-      if (!/^\d+$/.test(String(data.problemId || ""))) return;
+      const problemIndex = String(data.problemIndex || "").trim();
+      if (!/^[A-Za-z0-9]+$/.test(problemIndex)) return;
       openHistory({
         kind: "problem",
         participantId: String(data.participantId),
-        problemId: String(data.problemId),
+        problemIndex: problemIndex,
         contestId: String(data.contestId),
         loggedIn: Boolean(data.loggedIn)
       });
@@ -317,7 +354,7 @@
       openHistory({
         kind: "contestant",
         participantId: String(data.participantId),
-        problemId: "",
+        problemIndex: "",
         contestId: String(data.contestId),
         loggedIn: Boolean(data.loggedIn)
       });
