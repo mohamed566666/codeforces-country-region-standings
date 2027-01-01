@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 2027-01-01
+
+### Fixed
+
+- **Submission history popups now render like native Codeforces**: the `ROOM` event that
+  starts every `/data/standings` response is skipped in per-problem history (no more stray
+  `00:00:00` line), contestant history shows the room assignment, all event types
+  (`SUBMIT`, `PROBLEM_LOCK`, `CHALLENGE_BY_PARTY`, `CHALLENGE_FOR_PARTY`) render
+  correctly, and histories with no matching submissions show a clear
+  "No submissions for this problem." message.
+- **Problem column ids are validated against the native standings header** before being
+  used for submission lookups, preventing history requests from targeting the wrong
+  problem if the native table has an unexpected column layout.
+
 ## [1.6.0] - 2027-01-01
 
 ### Added
@@ -76,6 +90,7 @@ progressive loading, the single-contest cache, first-solver highlights, ACPC bra
 both ICPC-style and Codeforces-style scoring, and native Codeforces submission
 history/source popups. Version `1.5.0` is the first publicly versioned release.
 
-[Unreleased]: https://github.com/mohamed566666/codeforces-country-region-standings/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/mohamed566666/codeforces-country-region-standings/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/mohamed566666/codeforces-country-region-standings/releases/tag/v1.6.1
 [1.6.0]: https://github.com/mohamed566666/codeforces-country-region-standings/releases/tag/v1.6.0
 [1.5.0]: https://github.com/mohamed566666/codeforces-country-region-standings/releases/tag/v1.5.0
