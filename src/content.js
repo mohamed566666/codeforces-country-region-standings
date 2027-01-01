@@ -373,7 +373,6 @@
     loggedHandle: "",
     countryList: [],
     own: null,
-    problemIds: [],
     isPartial: false,
     profileProgress: null,
     loadSeq: 0
@@ -495,112 +494,6 @@
       }
     }
     return null;
-  }
-
-  // -------------------------------------------------------------------------
-  // Submission history bridge (native Codeforces popups)
-  // -------------------------------------------------------------------------
-
-  /**
-   * Locate the problem columns in the native table from its header row.
-   *
-   * Native standings always put the problem columns last, but the number of
-   * leading columns (rank, who, score, penalty, hacks, ...) can differ between
-   * contest types. Matching the header labels ("A", "B", ...) against the
-   * contest's problem list guards against any unexpected extra column shifting
-   * the ids by one. Returns { columns, cellCount } or null if it can't be trusted.
-   */
-  function problemColumnsFromHeader(table, problemLabels) {
-    const problemCount = (problemLabels || []).length;
-    if (!table || !problemCount) return null;
-    let headerCells = null;
-    for (const tr of table.querySelectorAll("tr")) {
-      const cells = tr.querySelectorAll("th");
-      if (cells.length >= problemCount) {
-        headerCells = Array.from(cells);
-        break;
-      }
-    }
-    if (!headerCells) return null;
-
-    const start = headerCells.length - problemCount;
-    const columns = [];
-    for (let i = 0; i < problemCount; i++) {
-      const headerText = String(headerCells[start + i].textContent || "").trim();
-      const token = (headerText.split(/\s+/)[0] || "").toUpperCase();
-      const expected = String(problemLabels[i] || "").toUpperCase();
-      if (!expected || token !== expected) return null;
-      columns.push(start + i);
-    }
-    return { columns, cellCount: headerCells.length };
-  }
-
-  /** Read internal problem ids from the (hidden) native standings table, column by column. */
-  function harvestProblemIdsFromTable(table, problemCount, problemLabels) {
-    const ids = new Array(problemCount).fill("");
-    if (!table || !problemCount) return ids;
-    const header = problemColumnsFromHeader(table, problemLabels);
-    let remaining = problemCount;
-
-    for (const tr of table.querySelectorAll("tr[participantid], tr[participantId]")) {
-      const cells = tr.querySelectorAll("td");
-      if (cells.length < problemCount) continue;
-      const useHeader = Boolean(header && cells.length === header.cellCount);
-      const offset = cells.length - problemCount;
-      for (let i = 0; i < problemCount; i++) {
-        if (ids[i]) continue;
-        const index = useHeader ? header.columns[i] : offset + i;
-        if (index < 0 || index >= cells.length) continue;
-        const value = cells[index].getAttribute("problemId") || "";
-        if (value && /^\d+$/.test(value)) {
-          ids[i] = value;
-          remaining--;
-        }
-      }
-      if (remaining <= 0) break;
-    }
-    return ids;
-  }
-
-  function harvestProblemIds(problemCount) {
-    const table = document.querySelector("div.datatable table.standings");
-    const labels = ((state.data && state.data.problems) || []).map((problem) => String(problem[0] || ""));
-    return harvestProblemIdsFromTable(table, problemCount, labels);
-  }
-
-  /**
-   * If some problems have no internal id on the current standings page (e.g. a
-   * hard problem nobody on this page solved), read them from the first page.
-   */
-  async function completeProblemIds(seq) {
-    const count = (state.data && state.data.problems ? state.data.problems.length : 0) || 0;
-    if (!count) return;
-    if (state.problemIds.length === count && state.problemIds.every(Boolean)) return;
-
-    try {
-      const res = await fetch(`/contest/${state.contestId}/standings`, {
-        credentials: "include",
-        cache: "no-store"
-      });
-      if (!res.ok) return;
-      const html = await res.text();
-      if (seq !== state.loadSeq) return;
-      const doc = new DOMParser().parseFromString(html, "text/html");
-      const table = doc.querySelector("div.datatable table.standings");
-      const labels = ((state.data && state.data.problems) || []).map((problem) => String(problem[0] || ""));
-      const fallback = harvestProblemIdsFromTable(table, count, labels);
-      if (state.problemIds.length !== count) state.problemIds = new Array(count).fill("");
-      let changed = false;
-      for (let i = 0; i < count; i++) {
-        if (!state.problemIds[i] && fallback[i]) {
-          state.problemIds[i] = fallback[i];
-          changed = true;
-        }
-      }
-      if (changed) renderResults();
-    } catch (_) {
-      /* Interaction stays available for all problems that already have an id. */
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -801,7 +694,6 @@
   function absorbContestData(data) {
     state.data = data;
     state.own = findOwnParticipant(data, state.loggedHandle);
-    state.problemIds = harvestProblemIds((data.problems || []).length);
     state.countryList = buildCountryList(data, [
       state.settings.defaultCountry,
       state.settings.lastCountry,
@@ -932,7 +824,6 @@
           /* ignore */
         }
       }
-      void completeProblemIds(seq);
     } catch (err) {
       if (seq !== state.loadSeq) return;
       if (partialActive && state.data) {
@@ -1409,7 +1300,7 @@
           problemCount: problems.length,
           ownKey,
           contestId: state.contestId,
-          problemIds: state.problemIds || [],
+          problemIndexes: problems.map((problem) => String(problem[0] || "")),
           firstRows: firstRows || []
         })
       );
@@ -1541,7 +1432,7 @@
     }
 
     const results = row.results || [];
-    const problemIds = ctx.problemIds || [];
+    const problemIndexes = ctx.problemIndexes || [];
     for (let i = 0; i < ctx.problemCount; i++) {
       const result = results[i] || [0, 0, null];
       const points = result[0];
@@ -1549,15 +1440,15 @@
       const bestTime = result[2];
       const accepted = points > 0;
       const firstSolver = accepted && Boolean(ctx.firstRows) && ctx.firstRows[i] === row;
-      const problemId = problemIds[i] || "";
+      const problemIndex = problemIndexes[i] || "";
       const cellClass =
         "cfcs-col-prob cfcs-prob-cell" +
-        (problemId ? " cfcs-prob-clickable" : "") +
+        (problemIndex ? " cfcs-prob-clickable" : "") +
         (accepted ? " cfcs-prob-accepted" : "") +
         (firstSolver ? " cfcs-first-blood" : "");
       const cellAttrs = { contestId: ctx.contestId };
-      if (problemId) cellAttrs.problemId = problemId;
-      let cellTitle = problemId
+      if (problemIndex) cellAttrs["data-cfcs-problem"] = problemIndex;
+      let cellTitle = problemIndex
         ? accepted
           ? "Click (or double-click / Ctrl+click) to view submissions"
           : "Double-click (or Ctrl+click) to view submission history"
@@ -1932,7 +1823,7 @@
           __cfcsStandings: "history",
           kind: message.kind,
           participantId: message.participantId,
-          problemId: message.problemId || "",
+          problemIndex: message.problemIndex || "",
           contestId: message.contestId,
           loggedIn: Boolean(state.loggedHandle)
         },
@@ -1948,12 +1839,12 @@
     const row = cell.closest("tr");
     if (!row) return false;
     const participantId = row.getAttribute("participantId") || "";
-    const problemId = cell.getAttribute("problemId") || "";
+    const problemIndex = cell.getAttribute("data-cfcs-problem") || "";
     const contestId = cell.getAttribute("contestId") || state.contestId;
-    if (!/^\d+$/.test(participantId) || !/^\d+$/.test(problemId) || !/^\d+$/.test(contestId)) {
+    if (!/^\d+$/.test(participantId) || !problemIndex || !/^\d+$/.test(contestId)) {
       return false;
     }
-    return postHistoryRequest({ kind: "problem", participantId, problemId, contestId });
+    return postHistoryRequest({ kind: "problem", participantId, problemIndex, contestId });
   }
 
   function openContestantHistoryForRow(row) {
@@ -1962,7 +1853,7 @@
     return postHistoryRequest({
       kind: "contestant",
       participantId,
-      problemId: "",
+      problemIndex: "",
       contestId: state.contestId
     });
   }
@@ -1986,7 +1877,7 @@
     // double-click does not trigger both the single-click and double-click paths.
     if (event.detail > 1) return;
     if (!cell.querySelector(".cfcs-acc")) return;
-    if (!(cell.getAttribute("problemId") || "")) return;
+    if (!(cell.getAttribute("data-cfcs-problem") || "")) return;
 
     clearSingleClickTimer();
     singleClickTimer = window.setTimeout(() => {
