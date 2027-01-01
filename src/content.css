@@ -1000,6 +1000,12 @@ a.cfcs-team-name:hover {
   animation: cfcsRowFlash 1.6s ease-out;
 }
 
+/* "Problem locked" / "has been locked" inside the native submission-history popup */
+.cfcs-hist-lock {
+  color: darkorange;
+  font-weight: bold;
+}
+
 /* ---------- pagination ---------- */
 .cfcs-pager {
   display: flex;
