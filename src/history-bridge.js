@@ -162,6 +162,82 @@
     );
   }
 
+  function appendSubmissionLinks($, historyDiv, event, challengeBase) {
+    const submissionId = Number(event.submissionId);
+    if (!(submissionId > 0)) return;
+    historyDiv.append(" &rarr; ");
+    historyDiv.append(
+      $("<a href='#' class='showSource'></a>")
+        .attr("submissionId", String(submissionId))
+        .text(String(submissionId))
+    );
+    if (event.offerChallenge === "true" || event.offerChallenge === true) {
+      historyDiv.append(" &rarr; ");
+      historyDiv.append(
+        $("<a target='_blank' rel='noopener'></a>")
+          .attr("href", challengeBase + String(submissionId))
+          .text("hack it!")
+      );
+    }
+  }
+
+  /**
+   * Render a /data/standings event list the same way Codeforces' native popups do.
+   * Returns how many events produced visible content.
+   *
+   * Codeforces always starts the response with a ROOM event ("00:00:00"); the
+   * native problem-history popup skips it, while contestant history shows the
+   * room assignment before the submissions.
+   */
+  function renderHistoryEvents($, historyDiv, events, options) {
+    const isProblem = Boolean(options.isProblem);
+    const challengeBase = options.challengeBase;
+    let shown = 0;
+
+    $.each(events, function (_index, event) {
+      if (!event) return;
+      const type = String(event.type || "").toUpperCase();
+
+      if (isProblem && type === "ROOM") return;
+
+      shown++;
+      historyDiv
+        .append(document.createTextNode(String(event.contestTime || "")))
+        .append("&nbsp;&nbsp;");
+
+      if (type === "ROOM") {
+        if (event.room) {
+          historyDiv.append("Participant has been assigned to the ").append(event.room);
+        }
+      } else {
+        if (!isProblem && event.problem) {
+          historyDiv.append(event.problem).append("&nbsp;&nbsp;");
+        }
+        if (type === "PROBLEM_LOCK") {
+          historyDiv.append(
+            isProblem
+              ? "<span class='cfcs-hist-lock'>Problem locked</span>"
+              : "<span class='cfcs-hist-lock'>has been locked</span>"
+          );
+        } else if (type === "CHALLENGE_BY_PARTY") {
+          historyDiv
+            .append(event.verdict || "")
+            .append(" of ")
+            .append(event.otherParty || "");
+          if (isProblem) historyDiv.append("'s solution");
+        } else if (type === "CHALLENGE_FOR_PARTY") {
+          historyDiv.append(event.verdict || "").append(" by ").append(event.otherParty || "");
+        } else {
+          historyDiv.append(event.verdict || "");
+        }
+        if (type !== "PROBLEM_LOCK") appendSubmissionLinks($, historyDiv, event, challengeBase);
+      }
+      historyDiv.append("<br/>");
+    });
+
+    return shown;
+  }
+
   function openHistory(request, attempt) {
     const $ = $jq();
     if (!nativeReady()) {
@@ -193,41 +269,18 @@
           historyDiv.append($("<div></div>").text("No submission history found."));
           return;
         }
-        if (!response.length) {
+
+        const challengeBase = "/contest/" + encodeURIComponent(request.contestId) + "/challenge/";
+        const shown = renderHistoryEvents($, historyDiv, response, {
+          isProblem: isProblem,
+          challengeBase: challengeBase
+        });
+
+        if (!shown) {
           historyDiv.append(
             $("<div></div>").text(isProblem ? "No submissions for this problem." : "No submissions found.")
           );
-          return;
         }
-
-        const challengeBase = "/contest/" + encodeURIComponent(request.contestId) + "/challenge/";
-        $.each(response, function (_index, event) {
-          if (!event) return;
-          historyDiv.append(document.createTextNode(String(event.contestTime || ""))).append("&nbsp;&nbsp;");
-          if (!isProblem && event.problem) {
-            historyDiv.append(event.problem).append("&nbsp;&nbsp;");
-          }
-          historyDiv.append(event.verdict || "");
-
-          const submissionId = Number(event.submissionId);
-          if (submissionId > 0) {
-            historyDiv.append(" &rarr; ");
-            const link = $("<a href='#' class='showSource'></a>")
-              .attr("submissionId", String(submissionId))
-              .text(String(submissionId));
-            historyDiv.append(link);
-            if (event.offerChallenge === "true" || event.offerChallenge === true) {
-              historyDiv
-                .append(" &rarr; ")
-                .append(
-                  $("<a target='_blank' rel='noopener'></a>")
-                    .attr("href", challengeBase + String(submissionId))
-                    .text("hack it!")
-                );
-            }
-          }
-          historyDiv.append("<br/>");
-        });
 
         historyDiv.find(".showSource").on("click", function (event) {
           event.preventDefault();
