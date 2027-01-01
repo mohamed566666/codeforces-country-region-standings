@@ -2,7 +2,7 @@
 
 # Codeforces Country & Region Standings
 
-**Country and ICPC region rankings for Codeforces contest standings — with flags, contest-time rank colors, first-solver highlights, progressive loading, and native submission popups.**
+**Country and ICPC region rankings for Codeforces contest standings — with flags, contest-time rank colors, first-solver handles and highlights, progressive loading, and native submission popups.**
 
 [![CI](https://github.com/mohamed566666/codeforces-country-region-standings/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mohamed566666/codeforces-country-region-standings/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/mohamed566666/codeforces-country-region-standings?display_name=tag&sort=semver)](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest)
@@ -45,6 +45,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 - **Contest-time rank colors (Codeforces default)** — handle colors and rating pills use each participant's rating **at the time of the contest**, not their current rating. For finished contests this comes from `contest.ratingChanges` (`oldRating`), fetched once per contest and cached. Participants who were unrated at that contest appear gray with no rating pill. Running contests and unavailable rating data fall back to current ratings.
 - **Both scoring systems** — ICPC-style (solved, penalty, `+` / `+k` / `-k` cells) and Codeforces-style (points, hacks, nominal max scores under problem letters).
 - **First-solver highlight (dark-green cell)** — in the current classification, the participant with the earliest accepted submission time for each problem gets a dark-green problem cell, computed across the entire country or region (not just the visible page). A legend names the current classification, e.g. `First to solve in Egypt` or `First to solve in ACPC`.
+- **First-solver handles under each problem column** — a slim second header row, labelled `First to solve in <classification>`, shows the handle of that problem's first solver directly below its column. Handles link to the profile (team names link to the team page), long names truncate with the full handle and solve time in the tooltip, and problems nobody in the classification solved show `—`.
 - **Configurable page size** — **30 rows per page by default** for lighter, faster rendering. A **Rows per page** selector offers **30 / 50 / 100 / 200** and remembers your choice locally.
 
 ### Performance and caching
@@ -165,6 +166,12 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 - Only accepted cells (`points > 0` with a valid submission time) can be highlighted. One solver is chosen per problem per classification; if two participants share the exact same best time, the higher-ranked one gets the highlight.
 - Switching country/region recomputes the highlight for the new classification. In region view, all countries of the region compete together.
 - The highlight is computed over the whole classification, so it stays the same while you search or page through results. During progressive loading it is hidden until final data arrives, then appears with the legend above the table.
+- The **handle of the first solver** for every problem is also shown in a dedicated row under the problem letters in the table header:
+  - Under **A**, **B**, **C**, … you see the handle that solved that problem first in the selected country or region (for example `AhmedElseyoufi` under A for Egypt in Round 966).
+  - Clicking a handle opens that participant's Codeforces profile; for team rows the team name links to the team page.
+  - Long handles are shortened with an ellipsis to fit the column; hover for `First to solve in <classification>: <handle> · HH:MM`.
+  - Problems nobody in the classification solved show a muted `—`.
+  - The row is hidden during progressive loading (so provisional data never shows a wrong first solver) and appears once final data arrives. It updates automatically when you switch country/region, while staying fixed during search and pagination.
 - Hovering a highlighted cell shows `First to solve in <classification> · …` in its tooltip.
 
 ### Submission details (standard Codeforces behavior)
@@ -213,7 +220,7 @@ Notes:
   3. Handles whose profiles are not cached are fetched with batched form `POST /api/user.info` requests. The first request is a deliberately small **quick batch** (top rows of the standings + your logged-in handle, up to 1,200 handles / 14,000 characters); the rest go in large batches of up to 10,000 handles / 65,000 characters, **4 in parallel**. A huge ~17,500-participant round needs only **4 profile requests total** (1 quick + 3 large).
   4. As soon as the quick batch and rating changes resolve, the worker sends an early preview and the table renders immediately — marked `48+ participants` with a **“Loading remaining Codeforces profiles… N%”** strip. The remaining batches keep running in parallel; when they finish, the table, rankings, and counts update automatically to exact values with no page reload. A shared `?page=2` link keeps its requested page and shows it once the final data arrives.
   5. A finished contest snapshot is saved only after all batches complete. Revisits then open from cache almost instantly.
-- **Region classification, flags, first-solver highlights, and page size are completely local**: once profiles are loaded, each row's country is mapped to its ICPC region in the content script, flags are bundled extension images, and the earliest accepted time per problem is computed over the selected country/region rows. Switching between a country and a region, between regions, searching, paginating, and changing rows per page make **zero extra API calls**.
+- **Region classification, flags, first-solver handles and highlights, and page size are completely local**: once profiles are loaded, each row's country is mapped to its ICPC region in the content script, flags are bundled extension images, and the earliest accepted time per problem (plus the handle shown under each problem column) is computed over the selected country/region rows. Switching between a country and a region, between regions, searching, paginating, and changing rows per page make **zero extra API calls**.
 - **Submission popups stay native**: the normalized contest cache stores each row's `participantId`; internal `problemId` values are harvested from the hidden native standings table (with a first-standings-page fallback for problems missing on the current page). Cells carry the same `participantId` / `contestId` / `problemId` attributes as Codeforces, and `src/history-bridge.js` runs in the page's main world to drive Codeforces' own popup and `/data/standings` + `/data/submitSource` requests. It works under Codeforces' Content Security Policy without inline script injection.
 - **Renamed handles are handled correctly**: `user.info` returns one entry per requested handle in order, but renamed users are returned under their new handle. The worker zips results back to the requested handles, so old contest rows still get their country/rating.
 - **Caching** (IndexedDB `cfcs-db`, local to the extension):

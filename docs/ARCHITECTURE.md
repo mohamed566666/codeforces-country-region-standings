@@ -201,7 +201,10 @@ The content script owns everything the user sees on a standings page:
     column in region view, and format ICPC-style (`+`, `+k`, `-k`, penalty) or
     CF-style (points, hacks, max-score subheaders) cells.
   - Compute first solvers per problem with `CFCSLib.computeFirstSolvers(rows, n)` over
-    the **entire** classification and highlight those cells dark green.
+    the **entire** classification, highlight those cells dark green, and render their
+    handles (or team names) in a second `<thead>` row under each problem column, linking
+    to `/profile/<handle>` (or `/team/<id>`), with `—` for unsolved problems. The row is
+    hidden while data is partial.
   - Search by handle, paginate, and sync `?cs=country&country=...&page=...` /
     `?cs=country&view=region&region=...&page=...` in the URL.
 - **Progressive rendering:** the first `partial` snapshot shows provisional counts with
@@ -287,7 +290,7 @@ expected set of unmapped territories is unchanged.
 6. Large batches run 4 at a time. Progress updates emit `progress` messages.
 7. When all batches finish, the worker normalizes the full snapshot, saves it to IndexedDB
    only if complete, and emits `result`. The table updates in place to exact counts and
-   final first-solver highlights.
+   final first-solver handles and highlights.
 8. Manual **Refresh** bypasses the cache, skips the early preview flicker, and replaces
    the snapshot when final data arrives.
 
