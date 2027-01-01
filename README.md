@@ -101,7 +101,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Option A — Install a release (recommended)
 
-1. Download the latest `codeforces-country-region-standings-v1.6.1.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
+1. Download the latest `codeforces-country-region-standings-v1.6.2.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
 2. Extract the zip into a folder (the archive root contains `manifest.json`).
 3. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 4. Click **Load unpacked** and select the extracted folder.
@@ -113,7 +113,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 git clone https://github.com/mohamed566666/codeforces-country-region-standings.git
 ```
 
-Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.6.1.zip` locally.
+Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.6.2.zip` locally.
 
 ### Open it on Codeforces
 
