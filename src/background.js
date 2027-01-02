@@ -23,10 +23,10 @@ const PROFILE_CONCURRENCY = 4;
 const DB_NAME = "cfcs-db";
 const DB_VERSION = 1;
 const USER_CACHE_KEY = "map";
-const CONTEST_CACHE_VERSION = 4; // bump when the stored row shape/semantics changes
+const CONTEST_CACHE_VERSION = 5; // bump when the stored row shape/semantics changes
 
 // Recent contest rating-change maps (handle -> oldRating), reused when the
-// unofficial standings rows are merged after the official snapshot loads.
+// unofficial standings rows are merged on demand.
 const ratingMaps = new Map();
 // Unofficial standings rows streamed from the content script, waiting to merge.
 const pendingUnofficial = new Map();
@@ -785,10 +785,13 @@ function normalizeUnofficialRow(hr, userMap, ratingMap, problemCount) {
 }
 
 /**
- * Merge the parsed "show unofficial" rows into the cached official snapshot.
- * Official rows keep their API data (exact submission seconds, hacks, ...) and
- * only take the unified rank; unrated/out-of-competition rows are normalized
- * and inserted at their standings position.
+ * Merge the parsed "show unofficial" rows into a cached snapshot alongside the
+ * official rows. The official baseline stays untouched in `rows`; the merged
+ * list is stored in `unofficialRows` and can be toggled on/off without any
+ * network requests. Official rows keep their API data (exact submission
+ * seconds, hacks, ...) and only take the unified rank; unrated and
+ * out-of-competition rows are normalized and inserted at their standings
+ * position.
  */
 async function mergeUnofficial(cid) {
   cid = String(cid);
@@ -797,7 +800,7 @@ async function mergeUnofficial(cid) {
 
   const snapshot = await cacheGetContest(cid);
   if (!snapshot) throw new Error("Contest snapshot not found");
-  if (snapshot.unofficial === true) return snapshot;
+  if (Array.isArray(snapshot.unofficialRows) && snapshot.unofficialRows.length) return snapshot;
 
   const officialRows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
   const officialByPid = new Map();
@@ -848,43 +851,28 @@ async function mergeUnofficial(cid) {
   const problemCount = (snapshot.problems || []).length;
   const merged = [];
   const usedOfficial = new Set();
-  let added = 0;
   const orderedHtml = Array.from(htmlByPid.values()).sort((a, b) => a.order - b.order);
   for (const entry of orderedHtml) {
     const pid = String(entry.row.participantId);
     const tie = String(entry.row.rank);
     const official = officialByPid.get(pid);
     if (official) {
-      official._tie = tie;
-      merged.push(official);
+      // Clone so the cached official baseline keeps its original ranks.
+      const row = { ...official, _tie: tie };
+      merged.push(row);
       usedOfficial.add(pid);
     } else {
       const row = normalizeUnofficialRow(entry.row, userMap, ratingMap, problemCount);
       if (row) {
         row._tie = tie;
         merged.push(row);
-        added++;
       }
     }
   }
   // Official rows missing from the HTML pages (should be rare) go last.
   for (const official of officialRows) {
     if (usedOfficial.has(String(official.participantId))) continue;
-    official._tie = "api:" + String(official.rank);
-    merged.push(official);
-  }
-  if (!added) {
-    // Nothing new: keep the snapshot as official-only but avoid refetching on
-    // every visit by marking the merge as done.
-    const unchanged = {
-      ...snapshot,
-      unofficial: true,
-      unofficialAt: Date.now(),
-      fetchedAt: Date.now()
-    };
-    delete unchanged.unofficialFailedAt;
-    await saveContest(unchanged);
-    return unchanged;
+    merged.push({ ...official, _tie: "api:" + String(official.rank) });
   }
 
   // Re-number global ranks: virtual/practice rows were dropped, but Codeforces
@@ -904,23 +892,13 @@ async function mergeUnofficial(cid) {
   const next = {
     ...snapshot,
     v: CONTEST_CACHE_VERSION,
-    rows: merged,
-    unofficial: true,
-    unofficialAt: Date.now(),
-    fetchedAt: Date.now()
+    unofficialRows: merged,
+    unofficialAt: Date.now()
   };
   delete next.unofficialFailedAt;
+  delete next.unofficial;
   await saveContest(next);
   return next;
-}
-
-async function markUnofficialFailed(cid) {
-  cid = String(cid);
-  const snapshot = await cacheGetContest(cid);
-  if (!snapshot || snapshot.unofficial === true) return false;
-  snapshot.unofficialFailedAt = Date.now();
-  await cachePutContest(snapshot);
-  return true;
 }
 
 async function doLoadContest(cid, force, emit, priorityHandle = "") {
@@ -1185,11 +1163,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
       }
 
-      case "unofficialFailed": {
+      case "unofficialCancel": {
         const cid = normalizeContestId(msg.contestId);
         if (!cid) return { ok: false };
-        const marked = await markUnofficialFailed(String(cid));
-        return { ok: true, marked };
+        pendingUnofficial.delete(String(cid));
+        return { ok: true };
       }
 
       case "getStats": {

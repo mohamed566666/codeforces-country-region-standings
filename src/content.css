@@ -161,17 +161,60 @@
   color: #1f3b64;
 }
 
-.cfcs-pill-official {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #1c6b3a;
-  background: #e4f5ea;
-  border: 1px solid #bfe3cc;
+.cfcs-participants-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #c9d9ea;
   border-radius: 999px;
-  padding: 2px 7px;
-  line-height: 1.35;
+  background: #eef3fa;
+}
+
+.cfcs-participants-btn {
+  height: 23px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #536a88;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cfcs-participants-btn:hover:not(.is-active):not(:disabled) {
+  background: rgba(255, 255, 255, 0.7);
+  color: #1f3b64;
+}
+
+.cfcs-participants-btn.is-active {
+  background: #ffffff;
+  color: #1c6b3a;
+  border-color: #b9ddc7;
+  box-shadow: 0 1px 2px rgba(31, 59, 100, 0.12);
+}
+
+.cfcs-participants-btn.is-loading {
+  color: #2f4f82;
+}
+
+.cfcs-participants-btn.is-loading::after {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 5px;
+  vertical-align: -1px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cfcsSpin 0.85s linear infinite;
 }
 
 .cfcs-subtitle {
@@ -216,6 +259,7 @@
 .cfcs-select:focus-visible,
 .cfcs-search-input:focus-visible,
 .cfcs-mode-btn:focus-visible,
+.cfcs-participants-btn:focus-visible,
 .cfcs-btn:focus-visible,
 .cfcs-banner-btn:focus-visible,
 .cfcs-page-btn:focus-visible {

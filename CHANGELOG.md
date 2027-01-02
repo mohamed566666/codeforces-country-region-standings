@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional all-participants loading (fast Official-only by default)**: the panel has an
+  **Official | All participants** switch in the header. The fast Official standings load
+  immediately from the Codeforces API, while the extra "show unofficial" pages are
+  **prefetched automatically in the background** as soon as the official snapshot is
+  ready — no click needed. The Official view stays unchanged and silent while prefetching;
+  the **All participants** button shows a small spinner and switches to the already-loaded
+  rows instantly when clicked (or shows the progress strip if still loading). Clicking
+  **Official** while viewing All participants cancels an in-progress load.
+- **Default participants preference in the popup**: choose whether new pages open with
+  **Official only (fast)** (default) or **All participants** automatically (shows the
+  progress strip and merges rows without clicking). The choice is stored as
+  `defaultParticipants` in `chrome.storage.local`.
+- **Shareable `participants=all` URL parameter** so an all-participants view can be
+  linked/reloaded directly; cached merged snapshots still make zero unofficial requests.
+
+### Changed
+
+- Contest cache version bumped from **4 to 5**: snapshots now keep the official API rows
+  (`rows`) and the merged rows (`unofficialRows`) separately, so toggling views never
+  refetches and the official baseline keeps its original ranks. Cached snapshots from
+  older versions are refetched once (profiles are reused).
+- If background prefetching fails while Official is shown, it stays silent and clicking
+  **All participants** retries immediately. If loading was requested (All participants
+  active) and fails, the panel reverts to Official with a footer warning; click **All
+  participants** to retry.
+- README, architecture documentation, and screenshots updated for the optional
+  all-participants switch.
+
 ## [1.7.0] - 2027-01-02
 
 ### Added
