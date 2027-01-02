@@ -12,30 +12,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **All participants in Country and ICPC Region standings**: unrated contestants and
-  out-of-competition participants now appear alongside trusted official participants.
-  After the official API standings render, the extension reads Codeforces' "show
-  unofficial" standings pages (200 rows per page), fetches only the ranked pages, and
-  merges the missing participants into the cached snapshot with their country, flag,
-  contest-time rating (current rating for out-of-competition rows, gray/unrated for
-  contestants without an old rating), problem results, hacks and first-solver highlights.
-  Virtual participants (`#`) and unranked practice rows are excluded, and global ranks
-  are re-numbered while preserving Codeforces tie groups.
-- **Unofficial merge status**: the header pill switches to `Official + Unofficial` and the
-  footer describes the expanded participant scope once merged. A progress strip shows
-  `Loading all participants… X / Y pages` while the extra pages are read.
+  out-of-competition participants appear alongside trusted official participants. The
+  extension reads Codeforces' paginated **"show unofficial"** standings pages (200 rows per
+  page), fetches only the ranked pages (finding the last ranked page with a quick binary
+  search), and merges them with the official API rows. New rows get their country, flag,
+  problem results, hacks, first-solver participation, and rating (contest-time `oldRating`
+  for contestants — gray/unrated when unrated that round — and current rating for
+  out-of-competition rows). Virtual participants (`#`) and unranked practice rows are
+  excluded; global ranks are re-numbered while preserving Codeforces tie groups.
+- **Fast Official view with automatic background prefetch**: the panel opens on the fast
+  **Official** standings from the Codeforces API while the extra show-unofficial pages are
+  prefetched automatically in the background — no click needed. The panel header has an
+  **Official | All participants** switch: the All participants button shows a small
+  spinner while prefetching and switches instantly once ready (or shows a
+  `Loading all participants… X / Y pages` progress strip if still loading). Clicking
+  **Official** while viewing All participants cancels an in-progress load. If a background
+  prefetch fails while Official is shown it stays silent; a failed requested load falls
+  back to Official with a footer warning — clicking **All participants** retries.
+- **Default participants preference in the popup**: choose whether new pages open with
+  **Official only (fast)** (default) or **All participants** automatically (shows the
+  progress strip and merges without clicking). Stored as `defaultParticipants` in
+  `chrome.storage.local`.
+- **Shareable `participants=all` URL parameter** so an all-participants view can be
+  linked or reloaded directly.
 - **Cloudflare clearance fallback**: when Codeforces challenges the paginated unofficial
   URLs, a hidden same-origin iframe completes the browser check once and the collector
-  continues; if clearance still fails, official standings remain visible with a warning.
-- **Cached merged snapshots (cache version 4)**: revisits make no unofficial page
-  requests. Failed attempts record a timestamp and retry automatically after 10 minutes
-  (manual **Refresh** retries immediately).
+  continues; if clearance still fails, the Official view remains usable.
 
 ### Changed
 
-- Contest cache version bumped from 3 to 4; snapshots cached by older versions are
-  refetched once (profiles are reused).
-- README, architecture documentation, and screenshots updated for all-participant
-  standings.
+- **Contest cache version bumped to 5**: snapshots keep the official API rows (`rows`) and
+  the merged all-participant rows (`unofficialRows`) separately, so toggling between
+  Official and All participants and revisiting a contest make no unofficial page requests,
+  while the official baseline keeps its original ranks. Cached snapshots from older
+  versions are refetched once (profiles are reused).
+- README, architecture documentation, and screenshots updated for the all-participants
+  view, the Official/All switch, the prefetch status, and the popup preference.
 
 ## [1.6.2] - 2027-01-01
 

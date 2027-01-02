@@ -242,18 +242,20 @@
     return { lastPage, hasRanked, rows };
   }
 
-  async function fetchPageText(url) {
+  async function fetchPageText(url, signal) {
     try {
-      const response = await fetch(url, { credentials: "include", cache: "no-store" });
+      const options = { credentials: "include", cache: "no-store" };
+      if (signal) options.signal = signal;
+      const response = await fetch(url, options);
       const text = await response.text();
       const challenge = response.status === 403 ||
         /Just a moment|Performing security verification|cf-browser-verification/i.test(text.slice(0, 6000));
       if (!response.ok || challenge) {
-        return { ok: false, status: response.status, text, challenge };
+        return { ok: false, status: response.status, text, challenge, aborted: false };
       }
-      return { ok: true, status: response.status, text, challenge: false };
+      return { ok: true, status: response.status, text, challenge: false, aborted: false };
     } catch (_) {
-      return { ok: false, status: 0, text: "", challenge: false };
+      return { ok: false, status: 0, text: "", challenge: false, aborted: Boolean(signal && signal.aborted) };
     }
   }
 
@@ -263,7 +265,7 @@
    * runs the challenge like a normal navigation; once it passes, our fetches
    * succeed. Resolves true when a fetch works, false on timeout/abort.
    */
-  function waitForClearance(url, shouldStop) {
+  function waitForClearance(url, shouldStop, signal) {
     return new Promise((resolve) => {
       let finished = false;
       const iframe = document.createElement("iframe");
@@ -290,9 +292,9 @@
 
       timer = setInterval(async () => {
         if (finished) return;
-        if (shouldStop && shouldStop()) return cleanup(false);
+        if ((shouldStop && shouldStop()) || (signal && signal.aborted)) return cleanup(false);
         if (Date.now() - started > CLEARANCE_TIMEOUT_MS) return cleanup(false);
-        const probe = await fetchPageText(url);
+        const probe = await fetchPageText(url, signal);
         if (finished) return;
         if (probe.ok) cleanup(true);
       }, CLEARANCE_POLL_MS);
@@ -311,12 +313,13 @@
     const problemIndexes = ((options && options.problemIndexes) || []).map((index) => String(index));
     const onProgress = options && typeof options.onProgress === "function" ? options.onProgress : null;
     const shouldStop = options && typeof options.shouldStop === "function" ? options.shouldStop : null;
+    const signal = (options && options.signal) || null;
     const parseOptions = { problemIndexes };
     const cache = new Map();
     let clearancesUsed = 0;
     let challengeBlocked = false;
 
-    const stopped = () => Boolean(shouldStop && shouldStop());
+    const stopped = () => Boolean((shouldStop && shouldStop()) || (signal && signal.aborted));
     const report = (update) => {
       if (!onProgress) return;
       try {
@@ -327,9 +330,11 @@
     };
 
     async function getPage(page) {
+      if (stopped()) return null;
       if (cache.has(page)) return cache.get(page);
       const url = pageUrl(contestId, page);
-      let response = await fetchPageText(url);
+      let response = await fetchPageText(url, signal);
+      if (stopped()) return null;
       let parsed = null;
       if (response.ok) {
         parsed = parseStandingsPage(response.text, parseOptions);
@@ -339,10 +344,11 @@
         if (response.challenge && !challengeBlocked) {
           if (clearancesUsed < MAX_CLEARANCES) {
             clearancesUsed++;
-            const cleared = await waitForClearance(url, shouldStop);
+            const cleared = await waitForClearance(url, shouldStop, signal);
             if (stopped()) return null;
             if (cleared) {
-              response = await fetchPageText(url);
+              response = await fetchPageText(url, signal);
+              if (stopped()) return null;
               if (response.ok) parsed = parseStandingsPage(response.text, parseOptions);
             } else {
               challengeBlocked = true;
