@@ -34,7 +34,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
   - Region view maps that country to its ICPC region (e.g. Egypt → Africa & Arab (ACPC), India → Asia West).
 - **Your position banner** in both views: country/region rank, overall rank, solved/penalty or points, plus **Go to my row**.
 - **Switch-back banner** when you are viewing a different country or region.
-- **All participants — rated, unrated and out-of-competition** — Codeforces' public API only returns *trusted* official standings. The extension also reads the official **"show unofficial"** standings pages so **unrated contestants** and **out-of-competition participants** appear in Country and ICPC Region views with their ranks, countries, ratings, problem results, flags, and first-solver highlights. Virtual participants (`#`) and unranked practice rows are excluded. If Codeforces blocks those extra pages, the official standings stay visible with a warning and **Refresh** retries. The header pill shows `Official + Unofficial` once everyone is included.
+- **Optional All participants — rated, unrated and out-of-competition** — Codeforces' public API only returns *trusted* official standings, so the panel opens **Official-only by default** (fastest, no extra page requests). Click **All participants** in the panel header to also include **unrated contestants** and **out-of-competition participants** from Codeforces' **"show unofficial"** standings pages, with their ranks, countries, ratings, problem results, flags, and first-solver highlights. Virtual participants (`#`) and unranked practice rows are excluded. Once loaded, switching between **Official** and **All participants** is instant; clicking **Official** while loading cancels it. If Codeforces blocks those extra pages, the official standings stay visible with a warning and clicking **All participants** retries. The popup also lets you choose Official-only or All participants as the default for new pages, and `?participants=all` links open the all-participants view directly.
 
 ### Table and visualization
 
@@ -51,7 +51,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Performance and caching
 
-- **Progressive loading** — a small quick profile batch renders the top of the standings almost immediately; remaining profiles stream in with a progress strip and counts marked with `+`, then settle to exact totals without a page reload. While loading you can still switch countries/regions, search, and paginate. After the official standings appear, a second progress strip (`Loading all participants… X / Y pages`) shows the unrated & out-of-competition rows being merged in.
+- **Progressive loading** — a small quick profile batch renders the top of the standings almost immediately; remaining profiles stream in with a progress strip and counts marked with `+`, then settle to exact totals without a page reload. While loading you can still switch countries/regions, search, and paginate. When you choose **All participants**, a second progress strip (`Loading all participants… X / Y pages`) shows the unrated & out-of-competition rows being merged in; clicking **Official** cancels the extra loading.
 - **Instant local interactions** — switching country/region, changing rows per page, searching, and paginating make **zero extra API calls** once data is loaded.
 - **Single-contest cache** — only the contest currently being viewed is stored. Opening another contest evicts the previous snapshot, while a shared profile cache (country, rating, rank) is reused across contests.
 - **Resilient fetching** — retries with exponential backoff, automatic batch splitting when Codeforces rejects a handle, and de-duplication of simultaneous loads.
@@ -69,7 +69,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 - **Shareable URLs** that preserve classification, selection, and page:
   - Country: `?cs=country&country=Egypt&page=2`
   - Region: `?cs=country&view=region&region=ACPC&page=2`
-- **Toolbar popup** — detects the active contest, jumps straight to the view, stores the default view (`Country` or `ICPC Region`) and default country (auto-detect or fixed), shows cache statistics, and clears cached data.
+- **Toolbar popup** — detects the active contest, jumps straight to the view, stores the default view (`Country` or `ICPC Region`), default country (auto-detect or fixed), and default participants (`Official only (fast)` or `All participants`), shows cache statistics, and clears cached data.
 
 ---
 
@@ -125,7 +125,8 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 <summary>Updating from an older version</summary>
 
 - Reload the extension on `chrome://extensions`, then refresh the Codeforces tab.
-- **From v1.6.x or earlier:** the cached contest is refetched once (contest cache version 4) so the snapshot includes all participants (official + unrated + out-of-competition) and contest-time ratings; cached profiles are reused.
+- **From v1.7.x or earlier:** the cached contest is refetched once (contest cache version 5) so the snapshot keeps official rows and optional merged all-participant rows separately; cached profiles are reused.
+- **From v1.6.x or earlier:** the snapshot also gains all-participant support and contest-time ratings when rebuilt; cached profiles are reused.
 - **From v1.4.x or earlier:** rows also gain contest-time ratings and `participantId` when the snapshot is rebuilt; cached profiles are reused.
 - **From v1.1.x or earlier:** any extra cached contests are also trimmed down to a single snapshot automatically.
 
@@ -138,6 +139,7 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 | Action | Where | Result |
 | --- | --- | --- |
 | Toggle **Country \| ICPC Region** | Panel header | Switches classification locally. Region view starts from the selected country's region when possible; toggling back keeps your country selection. |
+| Toggle **Official \| All participants** | Panel header | **Official** (default) loads only the fast official API standings. **All participants** also reads Codeforces' show-unofficial pages for unrated and out-of-competition participants; after loading, both views switch instantly from the cached snapshot. |
 | Choose a country or region | Dropdown | Instantly re-ranks the table and recomputes first-solver highlights. |
 | **Search handle…** | Toolbar row | Filters the current country/region locally. Press `Esc` or use the clear button to reset. |
 | **Rows per page** | Pager bar | Switch between 30 (default), 50, 100, and 200 rows. Resets to page 1, keeps your search, and is saved locally. |
@@ -153,10 +155,11 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 - **Defaults in the popup**:
   - **View**: `Country` or `ICPC Region`.
   - **Country**: `Auto-detect (profile)` or a fixed country. In region view, a fixed country determines the default region.
+  - **Participants**: `Official only (fast)` (default) or `All participants (unrated & out-of-competition)`.
 - **Resolution order** when opening `?cs=country` without an explicit selection:
   - Country mode: URL `country=` → popup default country → logged-in Codeforces profile country → last country you viewed → prompt.
   - Region mode: URL `region=` → region of the popup default country → region of your logged-in profile country → last region you viewed → region of your last country → prompt.
-  - Explicit share-link parameters (`country=`, `region=`, `view=`) always win over defaults.
+  - Explicit share-link parameters (`country=`, `region=`, `view=`) always win over defaults. `participants=all` opens the all-participants view directly; without it the popup default participants setting applies.
 - Changing the classification or selection on the page remembers `defaultView`, `lastCountry`, and `lastRegion` in `chrome.storage.local`, so the next visit starts the same way. The popup shows and can change these defaults.
 - `pageSize` is a local preference and is intentionally **not** part of shared URLs: a `?page=2` link uses the recipient's selected rows-per-page setting, and changing rows per page resets to page 1.
 - In region view, a note below the controls explains the selected region and its membership.
@@ -222,7 +225,7 @@ Notes:
   3. Handles whose profiles are not cached are fetched with batched form `POST /api/user.info` requests. The first request is a deliberately small **quick batch** (top rows of the standings + your logged-in handle, up to 1,200 handles / 14,000 characters); the rest go in large batches of up to 10,000 handles / 65,000 characters, **4 in parallel**. A huge ~17,500-participant round needs only **4 profile requests total** (1 quick + 3 large).
   4. As soon as the quick batch and rating changes resolve, the worker sends an early preview and the table renders immediately — marked `48+ participants` with a **“Loading remaining Codeforces profiles… N%”** strip. The remaining batches keep running in parallel; when they finish, the table, rankings, and counts update automatically to exact values with no page reload. A shared `?page=2` link keeps its requested page and shows it once the final data arrives.
   5. A finished contest snapshot is saved only after all batches complete. Revisits then open from cache almost instantly.
-  6. **All participants (unrated + out-of-competition):** once the official standings are visible, the content script reads Codeforces' `?showUnofficial=true` standings pages (200 rows per page) and skips virtual participants (`#`) and unranked practice rows. Only ranked pages are fetched — the last ranked page is found with a quick binary search — while a **“Loading all participants… X / Y pages”** strip is shown. The parsed rows are merged into the cached snapshot: official rows keep their API data (exact submission seconds, hacks), new rows get their country and rating (contest-time rating for contestants, current rating for out-of-competition participants, gray/unrated for unrated contestants), global ranks are re-numbered preserving Codeforces tie groups, and the table, first-solver handles, and highlights update in place. The merged snapshot is cached so revisits are instant. If Codeforces challenges the paginated unofficial URLs, a hidden same-origin iframe completes the browser check once; if that still fails, official standings remain with a warning and Refresh retries.
+  6. **Optional All participants (unrated + out-of-competition):** Official-only is the default and stops here. When you click **All participants** (or open with the popup default set to All participants / `?participants=all`) and the snapshot has no merged rows yet, the content script reads Codeforces' `?showUnofficial=true` standings pages (200 rows per page) and skips virtual participants (`#`) and unranked practice rows. Only ranked pages are fetched — the last ranked page is found with a quick binary search — while a **“Loading all participants… X / Y pages”** strip is shown; clicking **Official** cancels it. The parsed rows are merged into the cached snapshot separately from the official baseline: official rows keep their API data (exact submission seconds, hacks), new rows get their country and rating (contest-time rating for contestants, current rating for out-of-competition participants, gray/unrated for unrated contestants), and global ranks are re-numbered preserving Codeforces tie groups. The table, first-solver handles, and highlights update in place, and switching back to Official is instant. The merged snapshot is cached so revisits and toggling between views are instant. If Codeforces challenges the paginated unofficial URLs, a hidden same-origin iframe completes the browser check once; if that still fails, official standings remain with a warning and clicking **All participants** retries.
 - **Region classification, flags, first-solver handles and highlights, and page size are completely local**: once profiles are loaded, each row's country is mapped to its ICPC region in the content script, flags are bundled extension images, and the earliest accepted time per problem (plus the handle shown under each problem column) is computed over the selected country/region rows. Switching between a country and a region, between regions, searching, paginating, and changing rows per page make **zero extra API calls**.
 - **Submission popups stay native**: the normalized contest cache stores each row's `participantId`, and problem cells carry their problem index (`A`, `B`, …). Opening a problem popup fetches the participant's contest history from `/data/standings` and keeps the events whose problem link matches the clicked column, so lookups never depend on internal `problemId` attributes from Codeforces' hidden standings table (which can shift on some table layouts). `src/history-bridge.js` runs in the page's main world to drive Codeforces' own popup and `/data/standings` + `/data/submitSource` requests; it works under Codeforces' Content Security Policy without inline script injection.
 - **Renamed handles are handled correctly**: `user.info` returns one entry per requested handle in order, but renamed users are returned under their new handle. The worker zips results back to the requested handles, so old contest rows still get their country/rating.
@@ -232,7 +235,8 @@ Notes:
   - running contests: 60 seconds;
   - contests with unresolved profiles: 5 minutes;
   - profile records (country, rating, rank): shared across contests, refreshed after 30 days;
-  - merged snapshots (official + unofficial participants) are cached together; if unofficial participants couldn't be loaded, automatic retries wait 10 minutes (manual **Refresh** retries immediately);
+  - snapshots store official rows and optional merged all-participant rows separately, so switching **Official / All participants** and revisiting a contest make zero unofficial page requests;
+  - failed all-participants loads keep the official view without an automatic retry timer; click **All participants** to retry immediately;
   - returning to a replaced contest re-fetches its standings and (for finished contests) rating changes; all known profiles are reused;
   - reopening a running contest or pressing refresh re-fetches standings (+ rating changes when finished); all known profiles are reused, and refresh waits for final data instead of flickering a preview.
 - **Resilience**: rate limits, 5xx, and network errors are retried with exponential backoff. If Codeforces rejects a batch (for example, because of one bad handle), it is split in half to isolate the problem. Simultaneous loads of the same contest are de-duplicated.
@@ -242,7 +246,7 @@ Notes:
 
 | Permission / resource | Why it is needed |
 | --- | --- |
-| `storage` | Popup default view/country, last-viewed country/region, and rows-per-page preference. |
+| `storage` | Popup default view/country/participants, last-viewed country/region, and rows-per-page preference. |
 | `https://codeforces.com/*` | Run the content script on contest standings pages and fetch the public Codeforces API from the service worker. |
 | `web_accessible_resources` (`assets/icons/ACPC.png`, `assets/flags/*.png` for `https://codeforces.com/*`) | Lets the standings panel display the bundled ACPC logo and 205 local country flags. |
 
@@ -250,7 +254,7 @@ Cached standings and profiles live in your browser's IndexedDB. There is **no te
 
 ### Notes and limitations
 
-- **All ranked participants — virtual and practice rows excluded.** The public `contest.standings` API returns only trusted official rows; unrated and out-of-competition participants are read from the paginated "show unofficial" standings pages. Virtual participants (`#`) and unranked practice submissions are intentionally excluded. If Codeforces blocks those extra pages (security check or rate limit), the panel falls back to official standings with a warning — press **Refresh** to retry.
+- **All ranked participants — official by default, All participants on request; virtual and practice rows excluded.** The public `contest.standings` API returns only trusted official rows; unrated and out-of-competition participants are read from the paginated "show unofficial" standings pages when you choose **All participants**. Virtual participants (`#`) and unranked practice submissions are intentionally excluded. If Codeforces blocks those extra pages (security check or rate limit), the panel falls back to official standings with a warning — click **All participants** to retry.
 - **Minute-resolution times for unofficial rows.** Codeforces' unofficial standings HTML shows submission times as `HH:MM`. For participants taken from those pages, times are treated as the end of that minute (so an official participant with an exact time always wins same-minute first-solver ties). Official rows keep exact API seconds.
 - **Gym, mashup, and private contests are not supported** because `contest.standings` requires authentication for them. Regular public contests (Div. 1–4, Educational, etc.) work.
 - Participants who have not set a country on their Codeforces profile cannot be listed; counts only include users with a country. Country membership comes solely from the participant's Codeforces profile.

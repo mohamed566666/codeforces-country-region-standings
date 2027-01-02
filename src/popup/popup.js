@@ -84,29 +84,41 @@
     const hint = $("pp-default-hint");
     const view = $("pp-view").value === VIEW_REGION ? VIEW_REGION : VIEW_COUNTRY;
     const country = $("pp-country").value;
+    const allParticipants = $("pp-participants").value === "all";
+    const participantNote = allParticipants
+      ? " All participants is the default (slower: reads extra standings pages)."
+      : " Official-only is the default and fastest; switch to All participants on any page.";
 
     if (view === VIEW_REGION) {
       if (country) {
         const regionId = regionLib ? regionLib.regionForCountry(country) : "";
         const region = regionId && regionLib ? regionLib.get(regionId) : null;
-        hint.textContent = region
+        hint.textContent = (region
           ? `Region view groups countries by ICPC region. ${country} maps to ${region.label} by default.`
-          : `Region view groups countries by ICPC region (e.g. ACPC = Africa & Arab). ${country} isn't part of an ICPC region, so you'll pick one on the page.`;
+          : `Region view groups countries by ICPC region (e.g. ACPC = Africa & Arab). ${country} isn't part of an ICPC region, so you'll pick one on the page.`) + participantNote;
       } else {
         hint.textContent =
-          "Region view groups countries by ICPC region (e.g. ACPC = Africa & Arab). Auto-detect picks the region of your Codeforces profile country.";
+          "Region view groups countries by ICPC region (e.g. ACPC = Africa & Arab). Auto-detect picks the region of your Codeforces profile country." +
+          participantNote;
       }
       return;
     }
 
-    hint.textContent = country
-      ? `Country view opens on ${country} by default. Share links with another country still win.`
-      : "Country view shows one country at a time. Auto-detect reads your logged-in Codeforces profile, then falls back to the last country you viewed.";
+    hint.textContent =
+      (country
+        ? `Country view opens on ${country} by default. Share links with another country still win.`
+        : "Country view shows one country at a time. Auto-detect reads your logged-in Codeforces profile, then falls back to the last country you viewed.") +
+      participantNote;
   }
 
   async function saveDefaults() {
     const view = $("pp-view").value === VIEW_REGION ? VIEW_REGION : VIEW_COUNTRY;
-    await storageSet({ defaultView: view, defaultCountry: $("pp-country").value });
+    const defaultParticipants = $("pp-participants").value === "all" ? "all" : "official";
+    await storageSet({
+      defaultView: view,
+      defaultCountry: $("pp-country").value,
+      defaultParticipants
+    });
     updateDefaultsHint();
   }
 
@@ -190,11 +202,17 @@
       countrySelect.appendChild(option);
     }
 
-    const stored = await storageGet(["defaultCountry", "defaultView"]);
+    const stored = await storageGet(["defaultCountry", "defaultView", "defaultParticipants"]);
     const savedView = stored.defaultView === VIEW_REGION ? VIEW_REGION : VIEW_COUNTRY;
     $("pp-view").value = savedView;
     if (stored.defaultView !== undefined && stored.defaultView !== savedView) {
       await storageSet({ defaultView: VIEW_COUNTRY });
+    }
+
+    const savedParticipants = stored.defaultParticipants === "all" ? "all" : "official";
+    $("pp-participants").value = savedParticipants;
+    if (stored.defaultParticipants !== undefined && stored.defaultParticipants !== savedParticipants) {
+      await storageSet({ defaultParticipants: "official" });
     }
 
     const saved = typeof stored.defaultCountry === "string" ? stored.defaultCountry : "";
@@ -205,6 +223,7 @@
 
     $("pp-view").addEventListener("change", saveDefaults);
     countrySelect.addEventListener("change", saveDefaults);
+    $("pp-participants").addEventListener("change", saveDefaults);
 
     activeTab = await inspectActiveTab();
     updateContestCard();

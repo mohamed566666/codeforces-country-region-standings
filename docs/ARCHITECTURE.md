@@ -43,10 +43,10 @@ flowchart LR
     CFHTML["Codeforces standings HTML<br/>?showUnofficial=true pages<br/>(same-origin fetch)"]
 
     ISO -->|"runtime.connect('cfcs-load')<br/>load / partial / progress / result / error"| SW
-    ISO -->|"runtime.sendMessage<br/>getUserCountry / unofficialBegin / unofficialChunk / unofficialFinish / unofficialFailed"| SW
+    ISO -->|"runtime.sendMessage<br/>getUserCountry / unofficialBegin / unofficialChunk / unofficialFinish / unofficialCancel"| SW
     ISO -->|"fetch()"| CFHTML
     POPUP -->|"runtime.sendMessage<br/>getStats / clearCache"| SW
-    POPUP <-->|"defaults + pageSize"| STORAGE
+    POPUP <-->|"defaults (view/country/participants) + pageSize"| STORAGE
     ISO <-->|"lastCountry / lastRegion / pageSize"| STORAGE
     SW <--> IDB
     SW -->|"fetch()"| CFAPI
@@ -125,17 +125,16 @@ still receive their country/rating.
 
 ```js
 {
-  v: 4,                         // CONTEST_CACHE_VERSION
+  v: 5,                         // CONTEST_CACHE_VERSION
   cid: "2000",
   fetchedAt: 1700000000000,
   complete: true,               // false if any profile could not be resolved
   unresolved: [],               // handles still missing a profile
-  unofficial: true,             // official + unrated + out-of-competition merged
+  unofficialRows: [{ ... }],    // optional: official + unrated + out-of-competition merged
   unofficialAt: 1700000000000,  // when the unofficial rows were merged
-  unofficialFailedAt: 0,        // set when a merge attempt failed (retry after 10 min)
   contest: { id, name, type, phase, durationSeconds, startTimeSeconds, frozen },
   problems: [[index, name, rating, points], ...],
-  rows: [{
+  rows: [{                      // official API baseline (untouched ranks/order)
     rank, points, penalty, participantId, type,
     members: [[handle, country, ratingAtContestOrNull, rankTitle], ...],
     teamId, teamName,
@@ -155,10 +154,13 @@ still receive their country/rating.
   time). Out-of-competition rows (which never receive rating changes) and running/unrated
   events fall back to the current rating from `user.info`. `rankTitleForRating()` maps the
   rating to the detailed Codeforces rank title.
-- When unofficial rows are merged, official API rows keep their data (exact submission
-  seconds, hacks, …) and only adopt the unified `rank`; the rank is re-numbered over the
-  kept rows while preserving Codeforces tie groups (rows that shared a standings rank keep
-  sharing it).
+- `rows` always stays the official API baseline. When **All participants** is loaded, the
+  merged list is stored separately in `unofficialRows`: official API rows are cloned and
+  keep their data (exact submission seconds, hacks, …) while adopting the unified `rank`;
+  the rank is re-numbered over the kept rows while preserving Codeforces tie groups (rows
+  that shared a standings rank keep sharing it). The content script picks `rows` or
+  `unofficialRows` locally based on the **Official / All participants** switch, so
+  toggling makes no requests and the official view keeps its original global ranks.
 
 #### Messaging protocol
 
@@ -179,8 +181,8 @@ One-shot messages (`chrome.runtime.sendMessage`):
 | Content | `{ type: "getUserCountry", handle }` | `{ country }` — resolves the logged-in handle's profile country, using cache or a single `user.info` lookup |
 | Content | `{ type: "unofficialBegin", contestId }` | `{ ok: true }` — resets the pending unofficial-row buffer |
 | Content | `{ type: "unofficialChunk", contestId, rows }` | `{ ok: true, count }` — appends parsed unofficial standings rows (sent in chunks of 3,000) |
-| Content | `{ type: "unofficialFinish", contestId }` | `{ ok: true, data }` — resolves missing profiles, merges rows into the cached snapshot, saves it, returns the merged snapshot |
-| Content | `{ type: "unofficialFailed", contestId }` | `{ ok: true, marked }` — records `unofficialFailedAt` on the cached snapshot (10-minute automatic retry cooldown) |
+| Content | `{ type: "unofficialFinish", contestId }` | `{ ok: true, data }` — resolves missing profiles, merges rows into the cached snapshot (`unofficialRows`), saves it, returns the snapshot |
+| Content | `{ type: "unofficialCancel", contestId }` | `{ ok: true }` — discards any pending streamed unofficial rows (used when loading is cancelled or fails) |
 | Popup | `{ type: "getStats" }` | `{ contests, users }` — prunes stale contests first |
 | Popup | `{ type: "clearCache" }` | `{ ok: true }` — clears IndexedDB, in-memory caches, rating maps and pending unofficial rows, bumps `cacheEpoch` |
 
@@ -199,15 +201,16 @@ IndexedDB database **`cfcs-db`** (version 1) with three object stores:
   on startup and when the popup opens.
 - **Profile cache:** shared across contests and keyed by lowercase handle; entries hold
   country (`c`), current rating (`r`), rank title (`k`), and timestamp (`t`).
-- **Versioning:** snapshots with `v !== CONTEST_CACHE_VERSION` (currently **4**) are
+- **Versioning:** snapshots with `v !== CONTEST_CACHE_VERSION` (currently **5**) are
   ignored and refetched once. Profiles are reused, so the refetch only needs standings
-  (+ rating changes). The merged unofficial rows are stored inside the same snapshot, so
-  a full revisit makes no unofficial page requests.
-- **Unofficial merge state:** `unofficial: true` marks a snapshot that includes
-  unrated/out-of-competition rows. If loading them fails, the official snapshot is kept
-  with `unofficialFailedAt`; automatic retries are skipped for 10 minutes (manual Refresh
-  retries immediately). `ratingMaps` (contest id → handle/oldRating map) is kept in
-  worker memory for the last two contests so merging does not need to re-fetch
+  (+ rating changes). The optional merged rows are stored inside the same snapshot
+  (`unofficialRows`), so toggling Official / All participants and revisiting a contest
+  make no unofficial page requests.
+- **Unofficial merge state:** presence of `unofficialRows` marks a snapshot whose
+  all-participants view has been loaded. Failed loads simply leave the official snapshot
+  untouched and show a warning; clicking **All participants** retries immediately (there
+  is no automatic retry timer). `ratingMaps` (contest id → handle/oldRating map) is kept
+  in worker memory for the last two contests so merging does not need to re-fetch
   `contest.ratingChanges`; it is re-fetched if absent.
 - **Fallback:** if IndexedDB is unavailable (for example in a restricted profile), the
   worker transparently keeps `Map`-based in-memory caches for the session.
@@ -219,8 +222,9 @@ The content script owns everything the user sees on a standings page:
 - **Entry point:** it only injects the **Country & Region** tab into the standings menu
   on load. Opening the tab (or arriving with `?cs=country`) mounts the panel.
 - **State:** `mode` (`country` / `region`), selected `country` / `region`, `page`,
-  `pageSize` (default **30**, options 30/50/100/200), `search`, the latest snapshot, and
-  `settings` (from `chrome.storage.local`).
+  `pageSize` (default **30**, options 30/50/100/200), `search`, `participants`
+  (`official` default / `all`), the latest snapshot, and `settings` (from
+  `chrome.storage.local`, including `defaultParticipants`).
 - **Local computations (no API calls):**
   - Map every row's members to countries and to ICPC regions via `CFCSRegionLib`.
   - Rank rows inside the classification (`#`), keep the global rank, render the country
@@ -236,17 +240,26 @@ The content script owns everything the user sees on a standings page:
 - **Progressive rendering:** the first `partial` snapshot shows provisional counts with
   `+` and a progress strip; when `result` arrives, the table updates in place while
   preserving the selected classification, search text and requested page.
-- **All-participants phase:** after the official snapshot is rendered, if
-  `data.unofficial !== true` (and the last failure is not within the 10-minute cooldown,
-  or the user pressed Refresh), `runUnofficialCollection()` asks `CFCSunofficial.collect()`
-  for the unofficial standings pages, shows a second progress strip in the same slot
-  (`Preparing to load all participants…` → `Loading all participants… X / Y pages` →
-  `Loading profiles of …`), streams the parsed rows to the worker
-  (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`), and re-renders with the merged
-  snapshot while preserving selection, search, and page. Failures set `unofficialError`,
-  show a footer warning, and record `unofficialFailed` in the worker; the header pill
-  switches from `Official` to `Official + Unofficial` and the footer explains the
-  participant scope once merged.
+- **Optional All-participants phase:** the header has an **Official | All participants**
+  switch (`.cfcs-participants-switch`). Official is the fast default: the panel shows
+  `snapshot.rows` and makes zero unofficial page requests. Clicking **All participants**
+  (`setParticipantsMode("all")`):
+  - if the snapshot already has `unofficialRows` (cached or previously loaded), switches
+    the active rows instantly with no network calls;
+  - otherwise calls `runUnofficialCollection()`, which asks `CFCSunofficial.collect()` for
+    the "show unofficial" pages, shows the progress strip (`Preparing to load all
+    participants…` → `Loading all participants… X / Y pages` → `Loading profiles of …`),
+    streams parsed rows to the worker (`unofficialBegin`/`unofficialChunk`/
+    `unofficialFinish`), and re-renders with the merged snapshot while preserving
+    selection, search, and page.
+
+  Clicking **Official** while loading cancels the collection (aborts in-flight fetches,
+  bumps the run id, sends `unofficialCancel`). Failures revert to the Official view with a
+  footer warning; clicking **All participants** again retries. Active rows are selected by
+  `activeRows()` (`rows` vs `unofficialRows`), and `state.own` is recomputed so the
+  "Your position" banner follows the chosen view. `?participants=all` in the URL opens
+  the all-participants view directly; the footer and empty-state wording reflect the
+  active scope.
 - **Assets:** flags and the ACPC logo are resolved through `chrome.runtime.getURL(...)`
   (`assets/flags/<code>.png`, `assets/icons/ACPC.png`) and rendered with `<img>`.
 - **Header branding:** the globe tile by default; the ACPC logo for the ACPC region; the
@@ -303,11 +316,12 @@ only in the website's **"show unofficial"** standings HTML, paginated 200 rows p
   in standings order; the content script forwards them to the worker.
 - **Worker merge (`mergeUnofficial`):** resolves missing profiles for hidden handles
   through `user.info` batches, normalizes hidden rows (contest-time `oldRating` for
-  contestants, current rating for out-of-competition), keeps official API rows for
-  participants that exist in both sources, appends any official rows missing from the
-  HTML, sorts by HTML standings order, re-numbers global ranks preserving tie groups,
-  updates the snapshot (`unofficial: true`, `v: 4`, `fetchedAt`), and saves it to
-  IndexedDB.
+  contestants, current rating for out-of-competition), clones and keeps official API rows
+  for participants that exist in both sources, appends any official rows missing from the
+  HTML, sorts by HTML standings order, re-numbers global ranks preserving tie groups, and
+  saves the merged list as `unofficialRows` alongside the untouched official `rows`
+  (`v: 5`) in IndexedDB. Cancellation (`shouldStop` + `AbortSignal`) aborts in-flight
+  fetches and the clearance poll promptly.
 
 ### 5. Main-world bridge (`src/history-bridge.js`)
 
@@ -344,8 +358,8 @@ Content Security Policy.
 
 - Shows the active tab's contest when it is a Codeforces contest/standings page, with an
   **Open Country & Region** button.
-- Stores `defaultView` (`country` / `region`) and `defaultCountry` (`""` = auto-detect) in
-  `chrome.storage.local`.
+- Stores `defaultView` (`country` / `region`), `defaultCountry` (`""` = auto-detect), and
+  `defaultParticipants` (`official` default / `all`) in `chrome.storage.local`.
 - Displays cache stats from the worker and clears cached data.
 
 ## Datasets and assets
@@ -384,18 +398,22 @@ expected set of unmapped territories is unchanged.
 7. When all batches finish, the worker normalizes the full snapshot, saves it to IndexedDB
    only if complete, and emits `result`. The table updates in place to exact counts and
    final first-solver handles and highlights.
-8. **All-participants phase:** unless the snapshot already has `unofficial: true`, the
+8. **Optional All-participants phase:** Official-only is the default and stops here. If
+   the user opens with the popup default **All participants** or `?participants=all`, or
+   clicks **All participants** later, and the snapshot has no `unofficialRows`, the
    content script asks `CFCSunofficial.collect()` for the "show unofficial" pages. The
    progress strip switches to `Preparing to load all participants…` /
    `Loading all participants… X / Y pages`. Parsed rows are streamed to the worker in
-   chunks (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`).
-9. The worker resolves profiles for new handles, merges the rows into the snapshot,
-   re-numbers global ranks (preserving Codeforces ties), saves the merged snapshot, and
-   returns it; the content script re-renders with the pill `Official + Unofficial`. If the
-   unofficial pages cannot be loaded, official standings stay visible with a footer
-   warning and `unofficialFailedAt` is recorded for a 10-minute retry cooldown.
-10. Manual **Refresh** bypasses the cache, skips the early preview flicker, re-runs both
-    phases, and replaces the snapshot when final data arrives.
+   chunks (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`). Clicking **Official**
+   cancels with an abort signal and `unofficialCancel`.
+9. The worker resolves profiles for new handles, merges the rows into
+   `snapshot.unofficialRows`, re-numbers global ranks (preserving Codeforces ties),
+   saves the snapshot, and returns it; the content script switches to the merged view
+   instantly. If the unofficial pages cannot be loaded, the content script reverts to the
+   Official view with a footer warning; clicking **All participants** retries.
+10. Manual **Refresh** bypasses the cache, skips the early preview flicker, replaces the
+    snapshot with fresh official data (dropping old `unofficialRows`), and automatically
+    reloads all participants only if **All participants** is still the active view.
 
 ## Security considerations
 

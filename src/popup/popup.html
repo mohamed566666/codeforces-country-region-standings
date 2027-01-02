@@ -46,6 +46,13 @@
             <label class="pp-sublabel" for="pp-country">Country</label>
             <select id="pp-country" class="pp-select"></select>
           </div>
+          <div class="pp-field pp-field-wide">
+            <label class="pp-sublabel" for="pp-participants">Participants</label>
+            <select id="pp-participants" class="pp-select">
+              <option value="official">Official only (fast)</option>
+              <option value="all">All participants (unrated &amp; out-of-competition)</option>
+            </select>
+          </div>
         </div>
         <p class="pp-hint" id="pp-default-hint">
           Country view shows one country at a time. Auto-detect reads your logged-in Codeforces
@@ -63,8 +70,8 @@
     </main>
 
     <footer class="pp-foot">
-      Standings come from the public Codeforces API. Only the current contest and a reusable
-      profile cache are stored locally.
+      Official standings come from the Codeforces API; All participants also reads
+      show-unofficial pages. Only the current contest and profiles are cached locally.
     </footer>
 
     <script src="../data/countries.js"></script>

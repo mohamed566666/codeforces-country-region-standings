@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional all-participants loading (fast Official-only by default)**: the panel now
+  has an **Official | All participants** switch in the header. Official standings load
+  immediately from the Codeforces API without reading any "show unofficial" pages;
+  clicking **All participants** fetches the extra pages on demand with a progress strip
+  and can be cancelled by clicking **Official**. Once loaded, switching between Official
+  and All participants is instant, preserving the combined snapshot.
+- **Default participants preference in the popup**: choose whether new pages open with
+  **Official only (fast)** (default) or **All participants** automatically. The choice is
+  stored as `defaultParticipants` in `chrome.storage.local`.
+- **Shareable `participants=all` URL parameter** so an all-participants view can be
+  linked/reloaded directly; cached merged snapshots still make zero unofficial requests.
+
+### Changed
+
+- Contest cache version bumped from **4 to 5**: snapshots now keep the official API rows
+  (`rows`) and the optional merged rows (`unofficialRows`) separately, so toggling views
+  never refetches and the official baseline keeps its original ranks. Cached snapshots
+  from older versions are refetched once (profiles are reused).
+- Failed all-participants loads revert to the Official view with a footer warning and no
+  automatic retry timer; click **All participants** to retry immediately.
+- README, architecture documentation, and screenshots updated for the optional
+  all-participants switch.
+
 ## [1.7.0] - 2027-01-02
 
 ### Added

@@ -169,6 +169,10 @@ body {
   min-width: 0;
 }
 
+.pp-field-wide {
+  grid-column: 1 / -1;
+}
+
 .pp-sublabel {
   display: block;
   margin: 0 0 4px;
