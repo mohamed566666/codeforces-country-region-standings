@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **All participants in Country and ICPC Region standings**: unrated contestants and
+  out-of-competition participants now appear alongside trusted official participants.
+  After the official API standings render, the extension reads Codeforces' "show
+  unofficial" standings pages (200 rows per page), fetches only the ranked pages, and
+  merges the missing participants into the cached snapshot with their country, flag,
+  contest-time rating (current rating for out-of-competition rows, gray/unrated for
+  contestants without an old rating), problem results, hacks and first-solver highlights.
+  Virtual participants (`#`) and unranked practice rows are excluded, and global ranks
+  are re-numbered while preserving Codeforces tie groups.
+- **Unofficial merge status**: the header pill switches to `Official + Unofficial` and the
+  footer describes the expanded participant scope once merged. A progress strip shows
+  `Loading all participants… X / Y pages` while the extra pages are read.
+- **Cloudflare clearance fallback**: when Codeforces challenges the paginated unofficial
+  URLs, a hidden same-origin iframe completes the browser check once and the collector
+  continues; if clearance still fails, official standings remain visible with a warning.
+- **Cached merged snapshots (cache version 4)**: revisits make no unofficial page
+  requests. Failed attempts record a timestamp and retry automatically after 10 minutes
+  (manual **Refresh** retries immediately).
+
+### Changed
+
+- Contest cache version bumped from 3 to 4; snapshots cached by older versions are
+  refetched once (profiles are reused).
+- README, architecture documentation, and screenshots updated for all-participant
+  standings.
+
 ## [1.6.2] - 2027-01-01
 
 ### Fixed
