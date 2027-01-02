@@ -125,8 +125,7 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 <summary>Updating from an older version</summary>
 
 - Reload the extension on `chrome://extensions`, then refresh the Codeforces tab.
-- **From v1.7.x or earlier:** the cached contest is refetched once (contest cache version 5) so the snapshot keeps official rows and optional merged all-participant rows separately; cached profiles are reused.
-- **From v1.6.x or earlier:** the snapshot also gains all-participant support and contest-time ratings when rebuilt; cached profiles are reused.
+- **From earlier 1.7.0 builds or older versions:** the cached contest is refetched once (contest cache version 5) so the snapshot keeps official rows and merged all-participant rows separately; cached profiles are reused.
 - **From v1.4.x or earlier:** rows also gain contest-time ratings and `participantId` when the snapshot is rebuilt; cached profiles are reused.
 - **From v1.1.x or earlier:** any extra cached contests are also trimmed down to a single snapshot automatically.
 
