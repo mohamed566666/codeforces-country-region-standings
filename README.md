@@ -2,7 +2,7 @@
 
 # Codeforces Country & Region Standings
 
-**Country and ICPC region rankings for Codeforces contest standings — with flags, contest-time rank colors, first-solver handles and highlights, progressive loading, and native submission popups.**
+**Country and ICPC region rankings for Codeforces contest standings — for all rated, unrated and out-of-competition participants, with flags, contest-time rank colors, first-solver handles and highlights, progressive loading, and native submission popups.**
 
 [![CI](https://github.com/mohamed566666/codeforces-country-region-standings/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mohamed566666/codeforces-country-region-standings/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/mohamed566666/codeforces-country-region-standings?display_name=tag&sort=semver)](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest)
@@ -34,6 +34,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
   - Region view maps that country to its ICPC region (e.g. Egypt → Africa & Arab (ACPC), India → Asia West).
 - **Your position banner** in both views: country/region rank, overall rank, solved/penalty or points, plus **Go to my row**.
 - **Switch-back banner** when you are viewing a different country or region.
+- **All participants — rated, unrated and out-of-competition** — Codeforces' public API only returns *trusted* official standings. The extension also reads the official **"show unofficial"** standings pages so **unrated contestants** and **out-of-competition participants** appear in Country and ICPC Region views with their ranks, countries, ratings, problem results, flags, and first-solver highlights. Virtual participants (`#`) and unranked practice rows are excluded. If Codeforces blocks those extra pages, the official standings stay visible with a warning and **Refresh** retries. The header pill shows `Official + Unofficial` once everyone is included.
 
 ### Table and visualization
 
@@ -50,7 +51,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Performance and caching
 
-- **Progressive loading** — a small quick profile batch renders the top of the standings almost immediately; remaining profiles stream in with a progress strip and counts marked with `+`, then settle to exact totals without a page reload. While loading you can still switch countries/regions, search, and paginate.
+- **Progressive loading** — a small quick profile batch renders the top of the standings almost immediately; remaining profiles stream in with a progress strip and counts marked with `+`, then settle to exact totals without a page reload. While loading you can still switch countries/regions, search, and paginate. After the official standings appear, a second progress strip (`Loading all participants… X / Y pages`) shows the unrated & out-of-competition rows being merged in.
 - **Instant local interactions** — switching country/region, changing rows per page, searching, and paginating make **zero extra API calls** once data is loaded.
 - **Single-contest cache** — only the contest currently being viewed is stored. Opening another contest evicts the previous snapshot, while a shared profile cache (country, rating, rank) is reused across contests.
 - **Resilient fetching** — retries with exponential backoff, automatic batch splitting when Codeforces rejects a handle, and de-duplication of simultaneous loads.
@@ -101,7 +102,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 
 ### Option A — Install a release (recommended)
 
-1. Download the latest `codeforces-country-region-standings-v1.6.2.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
+1. Download the latest `codeforces-country-region-standings-v1.7.0.zip` from the [Releases page](https://github.com/mohamed566666/codeforces-country-region-standings/releases/latest).
 2. Extract the zip into a folder (the archive root contains `manifest.json`).
 3. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 4. Click **Load unpacked** and select the extracted folder.
@@ -113,7 +114,7 @@ No build step. No runtime dependencies. No backend or telemetry. Everything is p
 git clone https://github.com/mohamed566666/codeforces-country-region-standings.git
 ```
 
-Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.6.2.zip` locally.
+Then load the cloned folder with **Load unpacked** as described above. You can also run `npm run package` to build `dist/codeforces-country-region-standings-v1.7.0.zip` locally.
 
 ### Open it on Codeforces
 
@@ -124,7 +125,8 @@ Then load the cloned folder with **Load unpacked** as described above. You can a
 <summary>Updating from an older version</summary>
 
 - Reload the extension on `chrome://extensions`, then refresh the Codeforces tab.
-- **From v1.4.x or earlier:** the cached contest is refetched once so rows include contest-time ratings (contest cache version 3) in addition to `participantId`; cached profiles are reused.
+- **From v1.6.x or earlier:** the cached contest is refetched once (contest cache version 4) so the snapshot includes all participants (official + unrated + out-of-competition) and contest-time ratings; cached profiles are reused.
+- **From v1.4.x or earlier:** rows also gain contest-time ratings and `participantId` when the snapshot is rebuilt; cached profiles are reused.
 - **From v1.1.x or earlier:** any extra cached contests are also trimmed down to a single snapshot automatically.
 
 </details>
@@ -220,6 +222,7 @@ Notes:
   3. Handles whose profiles are not cached are fetched with batched form `POST /api/user.info` requests. The first request is a deliberately small **quick batch** (top rows of the standings + your logged-in handle, up to 1,200 handles / 14,000 characters); the rest go in large batches of up to 10,000 handles / 65,000 characters, **4 in parallel**. A huge ~17,500-participant round needs only **4 profile requests total** (1 quick + 3 large).
   4. As soon as the quick batch and rating changes resolve, the worker sends an early preview and the table renders immediately — marked `48+ participants` with a **“Loading remaining Codeforces profiles… N%”** strip. The remaining batches keep running in parallel; when they finish, the table, rankings, and counts update automatically to exact values with no page reload. A shared `?page=2` link keeps its requested page and shows it once the final data arrives.
   5. A finished contest snapshot is saved only after all batches complete. Revisits then open from cache almost instantly.
+  6. **All participants (unrated + out-of-competition):** once the official standings are visible, the content script reads Codeforces' `?showUnofficial=true` standings pages (200 rows per page) and skips virtual participants (`#`) and unranked practice rows. Only ranked pages are fetched — the last ranked page is found with a quick binary search — while a **“Loading all participants… X / Y pages”** strip is shown. The parsed rows are merged into the cached snapshot: official rows keep their API data (exact submission seconds, hacks), new rows get their country and rating (contest-time rating for contestants, current rating for out-of-competition participants, gray/unrated for unrated contestants), global ranks are re-numbered preserving Codeforces tie groups, and the table, first-solver handles, and highlights update in place. The merged snapshot is cached so revisits are instant. If Codeforces challenges the paginated unofficial URLs, a hidden same-origin iframe completes the browser check once; if that still fails, official standings remain with a warning and Refresh retries.
 - **Region classification, flags, first-solver handles and highlights, and page size are completely local**: once profiles are loaded, each row's country is mapped to its ICPC region in the content script, flags are bundled extension images, and the earliest accepted time per problem (plus the handle shown under each problem column) is computed over the selected country/region rows. Switching between a country and a region, between regions, searching, paginating, and changing rows per page make **zero extra API calls**.
 - **Submission popups stay native**: the normalized contest cache stores each row's `participantId`, and problem cells carry their problem index (`A`, `B`, …). Opening a problem popup fetches the participant's contest history from `/data/standings` and keeps the events whose problem link matches the clicked column, so lookups never depend on internal `problemId` attributes from Codeforces' hidden standings table (which can shift on some table layouts). `src/history-bridge.js` runs in the page's main world to drive Codeforces' own popup and `/data/standings` + `/data/submitSource` requests; it works under Codeforces' Content Security Policy without inline script injection.
 - **Renamed handles are handled correctly**: `user.info` returns one entry per requested handle in order, but renamed users are returned under their new handle. The worker zips results back to the requested handles, so old contest rows still get their country/rating.
@@ -229,6 +232,7 @@ Notes:
   - running contests: 60 seconds;
   - contests with unresolved profiles: 5 minutes;
   - profile records (country, rating, rank): shared across contests, refreshed after 30 days;
+  - merged snapshots (official + unofficial participants) are cached together; if unofficial participants couldn't be loaded, automatic retries wait 10 minutes (manual **Refresh** retries immediately);
   - returning to a replaced contest re-fetches its standings and (for finished contests) rating changes; all known profiles are reused;
   - reopening a running contest or pressing refresh re-fetches standings (+ rating changes when finished); all known profiles are reused, and refresh waits for final data instead of flickering a preview.
 - **Resilience**: rate limits, 5xx, and network errors are retried with exponential backoff. If Codeforces rejects a batch (for example, because of one bad handle), it is split in half to isolate the problem. Simultaneous loads of the same contest are de-duplicated.
@@ -246,7 +250,8 @@ Cached standings and profiles live in your browser's IndexedDB. There is **no te
 
 ### Notes and limitations
 
-- **Official standings only.** Codeforces' public anonymous standings API now exposes only official rows for regular contests; unofficial/virtual/practice rows are not available without extra API parameters that the public endpoint rejects.
+- **All ranked participants — virtual and practice rows excluded.** The public `contest.standings` API returns only trusted official rows; unrated and out-of-competition participants are read from the paginated "show unofficial" standings pages. Virtual participants (`#`) and unranked practice submissions are intentionally excluded. If Codeforces blocks those extra pages (security check or rate limit), the panel falls back to official standings with a warning — press **Refresh** to retry.
+- **Minute-resolution times for unofficial rows.** Codeforces' unofficial standings HTML shows submission times as `HH:MM`. For participants taken from those pages, times are treated as the end of that minute (so an official participant with an exact time always wins same-minute first-solver ties). Official rows keep exact API seconds.
 - **Gym, mashup, and private contests are not supported** because `contest.standings` requires authentication for them. Regular public contests (Div. 1–4, Educational, etc.) work.
 - Participants who have not set a country on their Codeforces profile cannot be listed; counts only include users with a country. Country membership comes solely from the participant's Codeforces profile.
 - In team contests, a team is included in a region if any member's profile country is in that region; the Country column lists members' countries.
@@ -269,6 +274,7 @@ codeforces-country-region-standings/
 │   ├── content.css               Styles for the injected UI
 │   ├── history-bridge.js         Main-world bridge: standard Codeforces history + source popups
 │   ├── lib.js                    Shared helpers (chunking, formatting, pagination, rating tiers, first solvers)
+│   ├── unofficial.js             Unofficial participants collector: fetches & parses "show unofficial" standings pages
 │   ├── data/
 │   │   ├── countries.js          Codeforces country names + flag codes
 │   │   └── regions.js            ICPC regions, country mapping, region alias helpers

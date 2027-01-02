@@ -27,7 +27,7 @@ speed and Codeforces-native behavior.
 flowchart LR
     subgraph Page["codeforces.com/contest/ID/standings"]
         MAIN["MAIN world<br/>src/history-bridge.js"]
-        ISO["Isolated world<br/>src/data/countries.js<br/>src/data/regions.js<br/>src/lib.js<br/>src/content.js + content.css"]
+        ISO["Isolated world<br/>src/data/countries.js<br/>src/data/regions.js<br/>src/lib.js<br/>src/unofficial.js<br/>src/content.js + content.css"]
         ISO <-->|"window.postMessage<br/>{ __cfcsStandings: 'history' }"| MAIN
     end
 
@@ -40,9 +40,11 @@ flowchart LR
 
     CFAPI["Codeforces API<br/>contest.standings<br/>contest.ratingChanges<br/>user.info"]
     CFDATA["Codeforces /data endpoints<br/>(via MAIN world)"]
+    CFHTML["Codeforces standings HTML<br/>?showUnofficial=true pages<br/>(same-origin fetch)"]
 
     ISO -->|"runtime.connect('cfcs-load')<br/>load / partial / progress / result / error"| SW
-    ISO -->|"runtime.sendMessage<br/>getUserCountry"| SW
+    ISO -->|"runtime.sendMessage<br/>getUserCountry / unofficialBegin / unofficialChunk / unofficialFinish / unofficialFailed"| SW
+    ISO -->|"fetch()"| CFHTML
     POPUP -->|"runtime.sendMessage<br/>getStats / clearCache"| SW
     POPUP <-->|"defaults + pageSize"| STORAGE
     ISO <-->|"lastCountry / lastRegion / pageSize"| STORAGE
@@ -61,6 +63,7 @@ src/
   content.css                 Styles for the injected UI
   history-bridge.js           MAIN-world bridge for native history/source popups
   lib.js                      Shared pure helpers (loadable in browser and Node)
+  unofficial.js               Unofficial participants collector ("show unofficial" HTML pages)
   data/
     countries.js              205 Codeforces country names + flag codes
     regions.js                8 ICPC regions, country mapping, alias helpers
@@ -90,9 +93,10 @@ docs/
 - `background.service_worker` → `src/background.js` (classic worker, uses
   `importScripts(chrome.runtime.getURL("src/lib.js"))`).
 - Content script bundle 1 (isolated world): `src/data/countries.js`,
-  `src/data/regions.js`, `src/lib.js`, `src/content.js`; CSS `src/content.css`.
-  Scripts execute in the listed order, so `CFCS_COUNTRIES`, `CFCS_COUNTRY_CODES`,
-  `CFCSRegionLib`, and `CFCSLib` are available on `self` before `content.js` runs.
+  `src/data/regions.js`, `src/lib.js`, `src/unofficial.js`, `src/content.js`; CSS
+  `src/content.css`. Scripts execute in the listed order, so `CFCS_COUNTRIES`,
+  `CFCS_COUNTRY_CODES`, `CFCSRegionLib`, `CFCSLib`, and `CFCSunofficial` are available on
+  `self` before `content.js` runs.
 - Content script bundle 2 (`world: "MAIN"`): `src/history-bridge.js`. Chrome 111+ is
   required for this field.
 - `web_accessible_resources`: `assets/icons/ACPC.png` and `assets/flags/*.png` for
@@ -121,11 +125,14 @@ still receive their country/rating.
 
 ```js
 {
-  v: 3,                         // CONTEST_CACHE_VERSION
+  v: 4,                         // CONTEST_CACHE_VERSION
   cid: "2000",
   fetchedAt: 1700000000000,
   complete: true,               // false if any profile could not be resolved
   unresolved: [],               // handles still missing a profile
+  unofficial: true,             // official + unrated + out-of-competition merged
+  unofficialAt: 1700000000000,  // when the unofficial rows were merged
+  unofficialFailedAt: 0,        // set when a merge attempt failed (retry after 10 min)
   contest: { id, name, type, phase, durationSeconds, startTimeSeconds, frozen },
   problems: [[index, name, rating, points], ...],
   rows: [{
@@ -139,12 +146,19 @@ still receive their country/rating.
 ```
 
 - `type` is an index into `TYPE_CODES` (`CONTESTANT`, `VIRTUAL`, `OUT_OF_COMPETITION`,
-  `PRACTICE`, `MANAGER`).
-- `members[i][2]` is the **contest-time rating**: for finished contests it is the
-  `oldRating` from `contest.ratingChanges`; a participant missing from a non-empty
-  rating-changes list has `null` (unrated at contest time). For running contests, unrated
-  rounds, or failed rating-change requests it falls back to the current rating from
-  `user.info`. `rankTitleForRating()` maps the rating to the detailed Codeforces rank title.
+  `PRACTICE`, `MANAGER`). Rows merged from the unofficial standings only use
+  `CONTESTANT` (0, including unrated contestants) and `OUT_OF_COMPETITION` (2); virtual
+  and practice rows are dropped before merging.
+- `members[i][2]` is the **contest-time rating**: for official rows and unofficial
+  contestants in finished contests it is the `oldRating` from `contest.ratingChanges`; a
+  participant missing from a non-empty rating-changes list has `null` (unrated at contest
+  time). Out-of-competition rows (which never receive rating changes) and running/unrated
+  events fall back to the current rating from `user.info`. `rankTitleForRating()` maps the
+  rating to the detailed Codeforces rank title.
+- When unofficial rows are merged, official API rows keep their data (exact submission
+  seconds, hacks, …) and only adopt the unified `rank`; the rank is re-numbered over the
+  kept rows while preserving Codeforces tie groups (rows that shared a standings rank keep
+  sharing it).
 
 #### Messaging protocol
 
@@ -163,8 +177,12 @@ One-shot messages (`chrome.runtime.sendMessage`):
 | Sender | Message | Response |
 | --- | --- | --- |
 | Content | `{ type: "getUserCountry", handle }` | `{ country }` — resolves the logged-in handle's profile country, using cache or a single `user.info` lookup |
+| Content | `{ type: "unofficialBegin", contestId }` | `{ ok: true }` — resets the pending unofficial-row buffer |
+| Content | `{ type: "unofficialChunk", contestId, rows }` | `{ ok: true, count }` — appends parsed unofficial standings rows (sent in chunks of 3,000) |
+| Content | `{ type: "unofficialFinish", contestId }` | `{ ok: true, data }` — resolves missing profiles, merges rows into the cached snapshot, saves it, returns the merged snapshot |
+| Content | `{ type: "unofficialFailed", contestId }` | `{ ok: true, marked }` — records `unofficialFailedAt` on the cached snapshot (10-minute automatic retry cooldown) |
 | Popup | `{ type: "getStats" }` | `{ contests, users }` — prunes stale contests first |
-| Popup | `{ type: "clearCache" }` | `{ ok: true }` — clears IndexedDB and in-memory caches, bumps `cacheEpoch` |
+| Popup | `{ type: "clearCache" }` | `{ ok: true }` — clears IndexedDB, in-memory caches, rating maps and pending unofficial rows, bumps `cacheEpoch` |
 
 #### Caching
 
@@ -181,8 +199,16 @@ IndexedDB database **`cfcs-db`** (version 1) with three object stores:
   on startup and when the popup opens.
 - **Profile cache:** shared across contests and keyed by lowercase handle; entries hold
   country (`c`), current rating (`r`), rank title (`k`), and timestamp (`t`).
-- **Versioning:** snapshots with `v !== CONTEST_CACHE_VERSION` are ignored and refetched
-  once. Profiles are reused, so the refetch only needs standings (+ rating changes).
+- **Versioning:** snapshots with `v !== CONTEST_CACHE_VERSION` (currently **4**) are
+  ignored and refetched once. Profiles are reused, so the refetch only needs standings
+  (+ rating changes). The merged unofficial rows are stored inside the same snapshot, so
+  a full revisit makes no unofficial page requests.
+- **Unofficial merge state:** `unofficial: true` marks a snapshot that includes
+  unrated/out-of-competition rows. If loading them fails, the official snapshot is kept
+  with `unofficialFailedAt`; automatic retries are skipped for 10 minutes (manual Refresh
+  retries immediately). `ratingMaps` (contest id → handle/oldRating map) is kept in
+  worker memory for the last two contests so merging does not need to re-fetch
+  `contest.ratingChanges`; it is re-fetched if absent.
 - **Fallback:** if IndexedDB is unavailable (for example in a restricted profile), the
   worker transparently keeps `Map`-based in-memory caches for the session.
 
@@ -210,6 +236,17 @@ The content script owns everything the user sees on a standings page:
 - **Progressive rendering:** the first `partial` snapshot shows provisional counts with
   `+` and a progress strip; when `result` arrives, the table updates in place while
   preserving the selected classification, search text and requested page.
+- **All-participants phase:** after the official snapshot is rendered, if
+  `data.unofficial !== true` (and the last failure is not within the 10-minute cooldown,
+  or the user pressed Refresh), `runUnofficialCollection()` asks `CFCSunofficial.collect()`
+  for the unofficial standings pages, shows a second progress strip in the same slot
+  (`Preparing to load all participants…` → `Loading all participants… X / Y pages` →
+  `Loading profiles of …`), streams the parsed rows to the worker
+  (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`), and re-renders with the merged
+  snapshot while preserving selection, search, and page. Failures set `unofficialError`,
+  show a footer warning, and record `unofficialFailed` in the worker; the header pill
+  switches from `Official` to `Official + Unofficial` and the footer explains the
+  participant scope once merged.
 - **Assets:** flags and the ACPC logo are resolved through `chrome.runtime.getURL(...)`
   (`assets/flags/<code>.png`, `assets/icons/ACPC.png`) and rendered with `<img>`.
 - **Header branding:** the globe tile by default; the ACPC logo for the ACPC region; the
@@ -226,7 +263,53 @@ The content script owns everything the user sees on a standings page:
   contest history and filters per-problem popups by the problem link inside each event,
   which works regardless of how the native standings table is laid out.
 
-### 4. Main-world bridge (`src/history-bridge.js`)
+### 4. Unofficial participants collector (`src/unofficial.js`)
+
+Codeforces' public `contest.standings` API (anonymous, `contestId` only) returns only
+*trusted* official rows. Unrated contestants and out-of-competition participants exist
+only in the website's **"show unofficial"** standings HTML, paginated 200 rows per page.
+
+- **Fetching:** same-origin `fetch("/contest/<id>/standings/page/<n>?showUnofficial=true", { credentials: "include", cache: "no-store" })`
+  from the content script (so the page's cookies/Cloudflare state apply). Four pages are
+  fetched concurrently.
+- **Cloudflare clearance fallback:** when one of those fetches is answered with a
+  Cloudflare challenge (403 / "Just a moment…"), the collector appends a hidden
+  same-origin `<iframe>` pointing at the same URL so the browser completes the challenge
+  like a normal navigation. It polls with fetches every 1.2 s (25 s timeout, at most 2
+  clearance attempts), removes the iframe, and continues. If clearance still fails, the
+  collection returns `{ ok: false, reason: "unavailable" }` and the UI falls back to
+  official standings with a warning.
+- **Ranked-page discovery:** page 1's pagination gives the last page number. The
+  collector checks the last page (contests with post-contest practice rows have many
+  unranked pages at the end) and, if it has no ranked rows, binary-searches the boundary
+  where ranked rows stop. Only pages `1..lastRankedPage` are fetched/parsed. Many Codeforces
+  contests have hundreds of unranked practice pages, so this avoids fetching them.
+- **Parsing (`parseStandingsPage`):** uses `DOMParser` on the inert HTML and reads the
+  table header to locate columns by role (`=`, `Penalty`, `*` hacks) and maps problem
+  columns via each header's `/problem/<index>` link. For each `tr[participantId]`:
+  - rows with an empty rank cell are unranked practice rows → skipped;
+  - rows with a `<sup>` virtual marker (or a `/standings/participant/` link) are virtual
+    participants → skipped;
+  - `<small>*</small>` marks out-of-competition (`type: 2`); plain rows are contestants
+    (`type: 0`, including unrated contestants);
+  - handles come from `/profile/<handle>` links (teams: `/team/<id>` link + member links);
+  - problem cells are converted to `[points, rejected, timeSeconds]` from
+    `.cell-passed-system-test` (CF points), `.cell-accepted` (ICPC solved, `+k` rejections),
+    `.cell-partial`, `.cell-rejected` and `.cell-time`. HTML times are `HH:MM`, so they are
+    stored as the end of that minute (`HH:MM:59`) to keep same-minute first-solver ties
+    conservative against official API rows with exact seconds;
+  - hacks come from `.successfulChallengeCount` / `.unsuccessfulChallengeCount`.
+- **Return value:** `{ ok: true, rows, pages, totalPages }` with ranked, non-virtual rows
+  in standings order; the content script forwards them to the worker.
+- **Worker merge (`mergeUnofficial`):** resolves missing profiles for hidden handles
+  through `user.info` batches, normalizes hidden rows (contest-time `oldRating` for
+  contestants, current rating for out-of-competition), keeps official API rows for
+  participants that exist in both sources, appends any official rows missing from the
+  HTML, sorts by HTML standings order, re-numbers global ranks preserving tie groups,
+  updates the snapshot (`unofficial: true`, `v: 4`, `fetchedAt`), and saves it to
+  IndexedDB.
+
+### 5. Main-world bridge (`src/history-bridge.js`)
 
 Runs in Codeforces' page context (`world: "MAIN"`), so it can use the site's own jQuery,
 facebox, templates (`.history-div`, `.source-popup`), CSRF token, `/data/standings`,
@@ -257,7 +340,7 @@ inside that popup opens the source view through the bridge itself. If Codeforces
 silently. It avoids inline script injection and `eval`, so it works under Codeforces'
 Content Security Policy.
 
-### 5. Popup (`src/popup/`)
+### 6. Popup (`src/popup/`)
 
 - Shows the active tab's contest when it is a Codeforces contest/standings page, with an
   **Open Country & Region** button.
@@ -301,8 +384,18 @@ expected set of unmapped territories is unchanged.
 7. When all batches finish, the worker normalizes the full snapshot, saves it to IndexedDB
    only if complete, and emits `result`. The table updates in place to exact counts and
    final first-solver handles and highlights.
-8. Manual **Refresh** bypasses the cache, skips the early preview flicker, and replaces
-   the snapshot when final data arrives.
+8. **All-participants phase:** unless the snapshot already has `unofficial: true`, the
+   content script asks `CFCSunofficial.collect()` for the "show unofficial" pages. The
+   progress strip switches to `Preparing to load all participants…` /
+   `Loading all participants… X / Y pages`. Parsed rows are streamed to the worker in
+   chunks (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`).
+9. The worker resolves profiles for new handles, merges the rows into the snapshot,
+   re-numbers global ranks (preserving Codeforces ties), saves the merged snapshot, and
+   returns it; the content script re-renders with the pill `Official + Unofficial`. If the
+   unofficial pages cannot be loaded, official standings stay visible with a footer
+   warning and `unofficialFailedAt` is recorded for a 10-minute retry cooldown.
+10. Manual **Refresh** bypasses the cache, skips the early preview flicker, re-runs both
+    phases, and replaces the snapshot when final data arrives.
 
 ## Security considerations
 
@@ -315,6 +408,11 @@ expected set of unmapped territories is unchanged.
   icon table.
 - Only `storage` and `https://codeforces.com/*` permissions are requested; the extension
   makes no requests to any other origin.
+- Unofficial standings pages are fetched same-origin from the page (with the user's
+  session cookies) and parsed with `DOMParser` into inert documents (no scripts run).
+  The hidden clearance iframe only ever points at `codeforces.com` standings URLs and is
+  removed immediately after the check. Parsed rows are validated and normalized by the
+  worker before entering the snapshot.
 
 ## Build, validation and release
 
