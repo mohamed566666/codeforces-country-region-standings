@@ -1,6 +1,6 @@
 {
   "name": "codeforces-country-region-standings",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "private": true,
   "description": "Chrome/Edge (Manifest V3) extension that adds Country and ICPC Region standings to Codeforces contests.",
   "license": "MIT",
