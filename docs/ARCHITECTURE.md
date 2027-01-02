@@ -203,15 +203,17 @@ IndexedDB database **`cfcs-db`** (version 1) with three object stores:
   country (`c`), current rating (`r`), rank title (`k`), and timestamp (`t`).
 - **Versioning:** snapshots with `v !== CONTEST_CACHE_VERSION` (currently **5**) are
   ignored and refetched once. Profiles are reused, so the refetch only needs standings
-  (+ rating changes). The optional merged rows are stored inside the same snapshot
+  (+ rating changes). The merged rows are stored inside the same snapshot
   (`unofficialRows`), so toggling Official / All participants and revisiting a contest
   make no unofficial page requests.
 - **Unofficial merge state:** presence of `unofficialRows` marks a snapshot whose
-  all-participants view has been loaded. Failed loads simply leave the official snapshot
-  untouched and show a warning; clicking **All participants** retries immediately (there
-  is no automatic retry timer). `ratingMaps` (contest id → handle/oldRating map) is kept
-  in worker memory for the last two contests so merging does not need to re-fetch
-  `contest.ratingChanges`; it is re-fetched if absent.
+  all-participants data has been loaded (usually by the automatic background prefetch).
+  Failed loads leave the official snapshot untouched; a failing background prefetch while
+  Official is shown stays silent, and a failed load while All participants is active
+  reverts to Official with a footer warning. Clicking **All participants** retries
+  immediately (there is no automatic retry timer). `ratingMaps` (contest id →
+  handle/oldRating map) is kept in worker memory for the last two contests so merging does
+  not need to re-fetch `contest.ratingChanges`; it is re-fetched if absent.
 - **Fallback:** if IndexedDB is unavailable (for example in a restricted profile), the
   worker transparently keeps `Map`-based in-memory caches for the session.
 
@@ -240,26 +242,34 @@ The content script owns everything the user sees on a standings page:
 - **Progressive rendering:** the first `partial` snapshot shows provisional counts with
   `+` and a progress strip; when `result` arrives, the table updates in place while
   preserving the selected classification, search text and requested page.
-- **Optional All-participants phase:** the header has an **Official | All participants**
-  switch (`.cfcs-participants-switch`). Official is the fast default: the panel shows
-  `snapshot.rows` and makes zero unofficial page requests. Clicking **All participants**
-  (`setParticipantsMode("all")`):
-  - if the snapshot already has `unofficialRows` (cached or previously loaded), switches
-    the active rows instantly with no network calls;
-  - otherwise calls `runUnofficialCollection()`, which asks `CFCSunofficial.collect()` for
-    the "show unofficial" pages, shows the progress strip (`Preparing to load all
-    participants…` → `Loading all participants… X / Y pages` → `Loading profiles of …`),
-    streams parsed rows to the worker (`unofficialBegin`/`unofficialChunk`/
-    `unofficialFinish`), and re-renders with the merged snapshot while preserving
-    selection, search, and page.
-
-  Clicking **Official** while loading cancels the collection (aborts in-flight fetches,
-  bumps the run id, sends `unofficialCancel`). Failures revert to the Official view with a
-  footer warning; clicking **All participants** again retries. Active rows are selected by
-  `activeRows()` (`rows` vs `unofficialRows`), and `state.own` is recomputed so the
-  "Your position" banner follows the chosen view. `?participants=all` in the URL opens
-  the all-participants view directly; the footer and empty-state wording reflect the
-  active scope.
+- **Optional All-participants view with automatic background prefetch:** the header has an
+  **Official | All participants** switch (`.cfcs-participants-switch`). Official is the
+  fast default: the panel renders `snapshot.rows` immediately. Right after that official
+  snapshot renders, `syncParticipantsWithData()` always starts
+  `runUnofficialCollection()` in the background if `snapshot.unofficialRows` is missing
+  (even while Official is shown). The prefetch asks `CFCSunofficial.collect()` for the
+  "show unofficial" pages, streams parsed rows to the worker
+  (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`), and saves the merged snapshot.
+  While Official is active the progress strip stays hidden and the Official table is
+  untouched; the **All participants** button shows a small spinner and gets the title
+  "All participants are loaded — click to view" when ready.
+  - Clicking **All participants** (`setParticipantsMode("all")`): if `unofficialRows` is
+    already available (prefetched or cached), switches rows instantly with no network
+    calls; if a background prefetch is still running, shows the progress strip
+    (`Preparing to load all participants…` → `Loading all participants… X / Y pages` →
+    `Loading profiles of …`) and re-renders with the merged snapshot when it finishes; if
+    no prefetch is running, starts one.
+  - Clicking **Official** while viewing All participants cancels an in-progress collection
+    (aborts in-flight fetches, bumps the run id, sends `unofficialCancel`) and switches to
+    the official rows. Clicking Official while already on Official is a no-op (a hidden
+    background prefetch keeps running).
+  - Failures: while Official is shown, a background prefetch failure stays silent and
+    clicking **All participants** retries. While All participants is active, failure
+    reverts to Official with a footer warning; clicking **All participants** retries.
+  - Active rows are selected by `activeRows()` (`rows` vs `unofficialRows`), and
+    `state.own` is recomputed so the "Your position" banner follows the chosen view.
+    `?participants=all` in the URL opens the all-participants view directly; the footer
+    and empty-state wording reflect the active scope.
 - **Assets:** flags and the ACPC logo are resolved through `chrome.runtime.getURL(...)`
   (`assets/flags/<code>.png`, `assets/icons/ACPC.png`) and rendered with `<img>`.
 - **Header branding:** the globe tile by default; the ACPC logo for the ACPC region; the
@@ -398,22 +408,28 @@ expected set of unmapped territories is unchanged.
 7. When all batches finish, the worker normalizes the full snapshot, saves it to IndexedDB
    only if complete, and emits `result`. The table updates in place to exact counts and
    final first-solver handles and highlights.
-8. **Optional All-participants phase:** Official-only is the default and stops here. If
-   the user opens with the popup default **All participants** or `?participants=all`, or
-   clicks **All participants** later, and the snapshot has no `unofficialRows`, the
-   content script asks `CFCSunofficial.collect()` for the "show unofficial" pages. The
-   progress strip switches to `Preparing to load all participants…` /
-   `Loading all participants… X / Y pages`. Parsed rows are streamed to the worker in
-   chunks (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`). Clicking **Official**
-   cancels with an abort signal and `unofficialCancel`.
+8. **Automatic background prefetch of All participants:** right after the official
+   snapshot renders, if it has no `unofficialRows` yet, the content script starts
+   `CFCSunofficial.collect()` for the "show unofficial" pages without waiting for a click
+   (it only needs the problem indexes from the official data). Parsed rows are streamed
+   to the worker in chunks (`unofficialBegin`/`unofficialChunk`/`unofficialFinish`). While
+   Official is active the progress strip stays hidden; if the popup default is
+   **All participants** or the URL has `?participants=all`, the progress strip shows
+   `Preparing to load all participants…` / `Loading all participants… X / Y pages`.
+   Clicking **Official** while All participants is active cancels with an abort signal and
+   `unofficialCancel`.
 9. The worker resolves profiles for new handles, merges the rows into
-   `snapshot.unofficialRows`, re-numbers global ranks (preserving Codeforces ties),
-   saves the snapshot, and returns it; the content script switches to the merged view
-   instantly. If the unofficial pages cannot be loaded, the content script reverts to the
-   Official view with a footer warning; clicking **All participants** retries.
+   `snapshot.unofficialRows` alongside the untouched official `rows`, re-numbers global
+   ranks (preserving Codeforces ties), saves the snapshot, and returns it. If All
+   participants is active the content script re-renders with the merged view; if Official
+   is active the table is left untouched and the All participants button becomes ready
+   (clicking it switches instantly). If the unofficial pages cannot be loaded while
+   Official is shown, prefetch fails silently; if All participants was active, the panel
+   reverts to Official with a footer warning. Clicking **All participants** retries.
 10. Manual **Refresh** bypasses the cache, skips the early preview flicker, replaces the
-    snapshot with fresh official data (dropping old `unofficialRows`), and automatically
-    reloads all participants only if **All participants** is still the active view.
+    snapshot with fresh official data (dropping old `unofficialRows`), and starts a fresh
+    background prefetch automatically (showing the merged view when done if All
+    participants is still the active view).
 
 ## Security considerations
 

@@ -797,13 +797,19 @@
   function setParticipantsMode(mode) {
     const target = mode === "all" ? "all" : "official";
     if (target === "official") {
-      const changed =
-        state.participants !== "official" || Boolean(state.unofficialProgress) || Boolean(state.unofficialError);
+      if (state.participants === "official") {
+        if (state.unofficialError) {
+          state.unofficialError = "";
+          renderLoaded();
+        }
+        return;
+      }
+      // Switching away from All participants cancels any in-progress load.
       cancelUnofficialCollection();
       state.participants = "official";
       state.unofficialError = "";
       state.own = findOwnParticipant(activeRows(), state.loggedHandle);
-      if (changed) renderLoaded();
+      renderLoaded();
       return;
     }
 
@@ -819,6 +825,11 @@
       return;
     }
     if (!state.data) return;
+    if (state.unofficialProgress) {
+      // A background prefetch is already running; show it and wait for it.
+      renderLoaded();
+      return;
+    }
     if (!state.isPartial) {
       state.unofficialProgress = { label: "Preparing to load all participants…", percent: null };
     }
@@ -828,17 +839,16 @@
   }
 
   async function runUnofficialCollection(seq, data) {
-    if (!data || state.isPartial || state.participants !== "all" || hasUnofficialData(data)) return;
+    if (!data || state.isPartial || hasUnofficialData(data)) return;
+    if (seq !== state.loadSeq) return;
+    if (state.unofficialProgress && state.unofficialAbort) return; // already running
     const contestId = state.contestId;
     const mod = self.CFCSunofficial;
     const problemIndexes = (data.problems || []).map((problem) => String(problem[0] || ""));
     const runId = ++state.unofficialRunId;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     state.unofficialAbort = controller;
-    const current = () =>
-      seq === state.loadSeq &&
-      runId === state.unofficialRunId &&
-      state.participants === "all";
+    const current = () => seq === state.loadSeq && runId === state.unofficialRunId;
     const stopped = () => !current() || Boolean(controller && controller.signal.aborted);
 
     const fail = () => {
@@ -853,11 +863,25 @@
       }
       state.unofficialAbort = null;
       state.unofficialProgress = null;
-      state.unofficialError = "Unofficial participants couldn't be loaded right now.";
-      state.participants = "official";
-      state.own = findOwnParticipant(activeRows(), state.loggedHandle);
       void sendRuntimeMessage({ type: "unofficialCancel", contestId });
-      renderLoaded();
+      if (state.participants === "all") {
+        // The user was waiting for All participants: fall back to Official
+        // with a visible warning and let them retry by clicking it again.
+        state.unofficialError = "Unofficial participants couldn't be loaded right now.";
+        state.participants = "official";
+        state.own = findOwnParticipant(activeRows(), state.loggedHandle);
+        renderLoaded();
+      } else {
+        // Background prefetch failed while the fast Official view is shown:
+        // stay quiet; clicking All participants will retry.
+        state.unofficialError = "";
+        if (ui && ui.allBtn) {
+          ui.allBtn.classList.remove("is-loading");
+          ui.allBtn.title =
+            "Include unrated and out-of-competition participants (reads extra Codeforces standings pages)";
+        }
+        updatePartialStrip();
+      }
     };
 
     if (!mod || typeof mod.collect !== "function" || !problemIndexes.length) {
@@ -944,7 +968,14 @@
       state.unofficialError = "";
       absorbContestData(finished.data);
       canonicalizeCurrentSelection();
-      renderLoaded();
+      if (state.participants === "all") {
+        renderLoaded();
+      } else if (ui && ui.allBtn) {
+        // Official view stays untouched; All participants is now ready instantly.
+        ui.allBtn.classList.remove("is-loading");
+        ui.allBtn.title = "All participants are loaded — click to view";
+        updatePartialStrip();
+      }
       return;
     }
     if (!current()) return;
@@ -952,8 +983,9 @@
   }
 
   function syncParticipantsWithData(seq, data) {
-    if (!data || state.participants !== "all") return;
-    if (state.isPartial || hasUnofficialData(data)) return;
+    if (!data || state.isPartial || hasUnofficialData(data)) return;
+    // Always prefetch in the background right after the official standings
+    // render, so opening All participants never has to wait for the download.
     void runUnofficialCollection(seq, data);
   }
 
@@ -1068,7 +1100,7 @@
         canonicalizeCurrentSelection();
       }
 
-      if (state.participants === "all" && !hasUnofficialData(data) && !state.isPartial) {
+      if (!hasUnofficialData(data) && !state.isPartial) {
         state.unofficialProgress = { label: "Preparing to load all participants…", percent: null };
       }
       renderLoaded();
@@ -1208,10 +1240,11 @@
       class:
         "cfcs-participants-btn" +
         (showingAll ? " is-active" : "") +
-        (showingAll && (state.unofficialProgress || state.isPartial) ? " is-loading" : ""),
+        (state.unofficialProgress || (showingAll && state.isPartial) ? " is-loading" : ""),
       text: "All participants",
-      title:
-        "Include unrated and out-of-competition participants (reads extra Codeforces standings pages)",
+      title: hasUnofficialData(data)
+        ? "All participants are loaded — click to view"
+        : "Include unrated and out-of-competition participants (reads extra Codeforces standings pages)",
       attrs: {
         "data-cfcs": "participants-all",
         "aria-pressed": showingAll ? "true" : "false"
@@ -1353,6 +1386,8 @@
       partialStrip,
       modeCountryButton,
       modeRegionButton,
+      officialBtn,
+      allBtn,
       titleText,
       logo,
       acpcLogo,
@@ -1366,7 +1401,8 @@
     if (!ui || !ui.partialStrip) return;
     const strip = ui.partialStrip;
     strip.textContent = "";
-    if (!state.isPartial && !state.unofficialProgress) return;
+    const showUnofficial = Boolean(state.unofficialProgress) && state.participants === "all";
+    if (!state.isPartial && !showUnofficial) return;
 
     let text = "";
     let width = 0;
@@ -1382,6 +1418,7 @@
       text = progress.label || "Loading all participants…";
       width = progress.percent == null ? 100 : Math.max(0, Math.min(100, progress.percent));
     }
+    // (when Official is shown, any background prefetch stays silent)
     const bar = h("div", { class: "cfcs-partial-track-fill" });
     bar.style.width = width + "%";
 
