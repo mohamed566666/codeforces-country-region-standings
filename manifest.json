@@ -4,7 +4,7 @@
   "short_name": "CF Country & Region",
   "version": "1.6.2",
   "minimum_chrome_version": "111",
-  "description": "View Codeforces contest standings by country or ICPC region with flags, contest-time rank colors, configurable page sizes, first-solver handles and highlights, progressive loading, and native submission popups.",
+  "description": "View Codeforces contest standings by country or ICPC region for all rated, unrated and out-of-competition participants, with flags, contest-time rank colors, configurable page sizes, first-solver handles and highlights, progressive loading, and native submission popups.",
   "permissions": ["storage"],
   "host_permissions": ["https://codeforces.com/*"],
   "background": {
@@ -23,6 +23,7 @@
         "src/data/countries.js",
         "src/data/regions.js",
         "src/lib.js",
+        "src/unofficial.js",
         "src/content.js"
       ],
       "css": ["src/content.css"],

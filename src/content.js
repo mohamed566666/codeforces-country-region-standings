@@ -19,6 +19,7 @@
   const COUNTRY_CODES = self.CFCS_COUNTRY_CODES || {};
   const DEFAULT_PAGE_SIZE = 30;
   const PAGE_SIZE_OPTIONS = [30, 50, 100, 200];
+  const UNOFFICIAL_RETRY_MS = 10 * 60 * 1000;
   const MODE_COUNTRY = "country";
   const MODE_REGION = "region";
   const VIEW_COUNTRY = "country";
@@ -346,6 +347,19 @@
     });
   }
 
+  function sendRuntimeMessage(message) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(message, (response) => {
+          void chrome.runtime.lastError;
+          resolve(response || null);
+        });
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
   // -------------------------------------------------------------------------
   // State & data helpers
   // -------------------------------------------------------------------------
@@ -375,6 +389,8 @@
     own: null,
     isPartial: false,
     profileProgress: null,
+    unofficialProgress: null,
+    unofficialError: "",
     loadSeq: 0
   };
 
@@ -714,10 +730,122 @@
     }
   }
 
+  function setUnofficialProgress(update) {
+    const progress = state.unofficialProgress;
+    if (!progress || !update) return;
+    if (update.phase === "checking") {
+      progress.label = "Preparing to load all participants…";
+      progress.percent = null;
+    } else if (update.phase === "pages") {
+      const done = Number(update.done) || 0;
+      const total = Number(update.total) || 0;
+      progress.label =
+        total > 0
+          ? `Loading all participants (rated, unrated & out-of-competition)… ${Math.min(done, total)} / ${total} pages — standings update automatically.`
+          : "Loading all participants (rated, unrated & out-of-competition)…";
+      progress.percent = total > 0 ? Math.round((done / total) * 100) : null;
+    }
+  }
+
+  async function runUnofficialCollection(seq, data) {
+    const mod = self.CFCSunofficial;
+    if (!mod || typeof mod.collect !== "function") return;
+    if (!data || data.unofficial === true) return;
+    const contestId = state.contestId;
+    const problemIndexes = (data.problems || []).map((problem) => String(problem[0] || ""));
+    if (!problemIndexes.length) return;
+
+    state.unofficialProgress = { label: "Preparing to load all participants…", percent: null };
+    state.unofficialError = "";
+    updatePartialStrip();
+
+    let result = null;
+    try {
+      result = await mod.collect({
+        contestId,
+        problemIndexes,
+        onProgress: (update) => {
+          if (seq !== state.loadSeq) return;
+          setUnofficialProgress(update);
+          updatePartialStrip();
+        },
+        shouldStop: () => seq !== state.loadSeq
+      });
+    } catch (_) {
+      result = null;
+    }
+    if (seq !== state.loadSeq) return;
+
+    const fail = async () => {
+      state.unofficialProgress = null;
+      state.unofficialError = "Unofficial participants couldn't be loaded right now.";
+      updatePartialStrip();
+      await sendRuntimeMessage({ type: "unofficialFailed", contestId });
+      if (seq !== state.loadSeq) return;
+      renderLoaded();
+    };
+
+    if (!result || !result.ok) {
+      if (result && result.reason === "stopped") return;
+      return fail();
+    }
+    if (!Array.isArray(result.rows) || !result.rows.length) {
+      return fail();
+    }
+
+    state.unofficialProgress = {
+      label: "Loading profiles of unrated & out-of-competition participants…",
+      percent: null
+    };
+    updatePartialStrip();
+
+    const began = await sendRuntimeMessage({ type: "unofficialBegin", contestId });
+    if (seq !== state.loadSeq) return;
+    if (!began || !began.ok) return fail();
+
+    const rows = result.rows;
+    const CHUNK = 3000;
+    for (let offset = 0; offset < rows.length; offset += CHUNK) {
+      if (seq !== state.loadSeq) return;
+      const response = await sendRuntimeMessage({
+        type: "unofficialChunk",
+        contestId,
+        rows: rows.slice(offset, offset + CHUNK)
+      });
+      if (seq !== state.loadSeq) return;
+      if (!response || !response.ok) return fail();
+    }
+
+    const finished = await sendRuntimeMessage({ type: "unofficialFinish", contestId });
+    if (seq !== state.loadSeq) return;
+    if (!finished || !finished.ok || !finished.data) return fail();
+
+    state.unofficialProgress = null;
+    state.unofficialError = "";
+    absorbContestData(finished.data);
+    canonicalizeCurrentSelection();
+    renderLoaded();
+  }
+
+  function unofficialRecentlyFailed(data, force) {
+    if (!data || data.unofficial === true) return false;
+    const failedAt = Number(data.unofficialFailedAt || 0);
+    return Boolean(!force && failedAt && Date.now() - failedAt < UNOFFICIAL_RETRY_MS);
+  }
+
+  function maybeCollectUnofficial(seq, data, force) {
+    if (!data || data.unofficial === true) return;
+    if (state.isPartial) return;
+    if (unofficialRecentlyFailed(data, force)) return;
+    void runUnofficialCollection(seq, data);
+  }
+
   async function loadAndShow({ force = false, preserve = false } = {}) {
     const seq = ++state.loadSeq;
     state.isPartial = false;
     state.profileProgress = null;
+    state.unofficialProgress = null;
+    state.unofficialError = "";
     const preserveSelection = Boolean(
       preserve && (state.country || (state.mode === MODE_REGION && state.region))
     );
@@ -814,6 +942,9 @@
         canonicalizeCurrentSelection();
       }
 
+      if (unofficialRecentlyFailed(data, force)) {
+        state.unofficialError = "Unofficial participants couldn't be loaded right now.";
+      }
       renderLoaded();
       if (searchHadFocus && ui && ui.search) {
         ui.search.focus();
@@ -824,6 +955,7 @@
           /* ignore */
         }
       }
+      maybeCollectUnofficial(seq, data, force);
     } catch (err) {
       if (seq !== state.loadSeq) return;
       if (partialActive && state.data) {
@@ -856,6 +988,14 @@
         })
       );
     }
+    if (!data.unofficial && !state.isPartial && !state.unofficialProgress && state.unofficialError) {
+      nodes.push(
+        h("div", {
+          class: "cfcs-warn",
+          text: "Unrated and out-of-competition participants couldn't be loaded right now. Official standings are shown — press Refresh to try again."
+        })
+      );
+    }
     if (contest.phase && contest.phase !== "FINISHED") {
       nodes.push(
         h("div", {
@@ -866,7 +1006,9 @@
     }
     nodes.push(
       h("div", {
-        text: "Official standings from the Codeforces API. Participants without a country on their Codeforces profile aren't included."
+        text: data.unofficial
+          ? "Standings include rated, unrated and out-of-competition participants from Codeforces. Participants without a country on their Codeforces profile aren't included."
+          : "Official standings from the Codeforces API. Participants without a country on their Codeforces profile aren't included."
       })
     );
     return h("div", { class: "cfcs-footer" }, nodes);
@@ -921,7 +1063,10 @@
         h("div", { class: "cfcs-head-copy" }, [
           h("div", { class: "cfcs-title" }, [
             titleText,
-            h("span", { class: "cfcs-pill-official", text: "Official" })
+            h("span", {
+              class: "cfcs-pill-official",
+              text: data.unofficial ? "Official + Unofficial" : "Official"
+            })
           ]),
           h("div", {
             class: "cfcs-subtitle",
@@ -1052,21 +1197,28 @@
     if (!ui || !ui.partialStrip) return;
     const strip = ui.partialStrip;
     strip.textContent = "";
-    if (!state.isPartial) return;
+    if (!state.isPartial && !state.unofficialProgress) return;
 
-    const progress = state.profileProgress || { done: 0, total: 0 };
-    const total = Number(progress.total) || 0;
-    const done = Number(progress.done) || 0;
-    const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+    let text = "";
+    let width = 0;
+    if (state.isPartial) {
+      const progress = state.profileProgress || { done: 0, total: 0 };
+      const total = Number(progress.total) || 0;
+      const done = Number(progress.done) || 0;
+      const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+      width = percent;
+      text = `Loading remaining Codeforces profiles… ${percent}% — standings update automatically.`;
+    } else {
+      const progress = state.unofficialProgress || {};
+      text = progress.label || "Loading all participants…";
+      width = progress.percent == null ? 100 : Math.max(0, Math.min(100, progress.percent));
+    }
     const bar = h("div", { class: "cfcs-partial-track-fill" });
-    bar.style.width = percent + "%";
+    bar.style.width = width + "%";
 
     strip.append(
       h("span", { class: "cfcs-spinner cfcs-partial-spinner", attrs: { "aria-hidden": "true" } }),
-      h("span", {
-        class: "cfcs-partial-text",
-        text: `Loading remaining Codeforces profiles… ${percent}% — standings update automatically.`
-      }),
+      h("span", { class: "cfcs-partial-text", text }),
       h("div", { class: "cfcs-partial-track" }, [bar])
     );
   }

@@ -23,7 +23,13 @@ const PROFILE_CONCURRENCY = 4;
 const DB_NAME = "cfcs-db";
 const DB_VERSION = 1;
 const USER_CACHE_KEY = "map";
-const CONTEST_CACHE_VERSION = 3; // bump when the stored row shape/semantics changes
+const CONTEST_CACHE_VERSION = 4; // bump when the stored row shape/semantics changes
+
+// Recent contest rating-change maps (handle -> oldRating), reused when the
+// unofficial standings rows are merged after the official snapshot loads.
+const ratingMaps = new Map();
+// Unofficial standings rows streamed from the content script, waiting to merge.
+const pendingUnofficial = new Map();
 
 const CACHE_FINISHED_MS = 7 * 24 * 60 * 60 * 1000; // finished contests are effectively immutable
 const CACHE_LIVE_MS = 60 * 1000; // running contests refresh quickly
@@ -520,6 +526,26 @@ async function enrichUsers(handles, userMap, emit, epoch = cacheEpoch, onQuickDo
 // Standings normalization and caching
 // ---------------------------------------------------------------------------
 
+function buildRatingMap(ratingChanges) {
+  const map = new Map();
+  if (!Array.isArray(ratingChanges)) return map;
+  for (const change of ratingChanges) {
+    if (!change || !change.handle) continue;
+    const oldRating = Number(change.oldRating);
+    map.set(String(change.handle).toLowerCase(), Number.isFinite(oldRating) ? oldRating : 0);
+  }
+  return map;
+}
+
+function rememberRatingMap(cid, map) {
+  ratingMaps.set(String(cid), map);
+  while (ratingMaps.size > 2) {
+    const oldest = ratingMaps.keys().next().value;
+    if (oldest === String(cid)) break;
+    ratingMaps.delete(oldest);
+  }
+}
+
 function normalizeResult(cid, apiResult, userMap, ratingMap = null) {
   const contestRaw = apiResult.contest || {};
   const problems = (apiResult.problems || []).map((p) => [
@@ -694,6 +720,209 @@ async function saveContest(data) {
   await pruneCache(data.cid);
 }
 
+// ---------------------------------------------------------------------------
+// Unofficial participants (unrated + out-of-competition)
+// ---------------------------------------------------------------------------
+
+function normalizeUnofficialRow(hr, userMap, ratingMap, problemCount) {
+  const type = hr.type === 2 ? 2 : 0;
+  const members = [];
+  for (const rawHandle of hr.handles || []) {
+    const handle = String(rawHandle || "");
+    if (!handle) continue;
+    const key = handle.toLowerCase();
+    const info = userMap.get(key);
+    let rating = null;
+    let rankTitle = "";
+    if (type === 2 || !ratingMap) {
+      // Out-of-competition participants do not get rating changes and show
+      // their current rating color in the unofficial standings.
+      rating = info && typeof info.r === "number" ? info.r : null;
+      rankTitle = info && info.k ? info.k : "";
+    } else {
+      // Contestants use their rating at contest time (oldRating); oldRating 0
+      // means they were unrated in this round.
+      const oldRating = ratingMap.get(key);
+      if (typeof oldRating === "number" && oldRating > 0) {
+        rating = oldRating;
+        rankTitle = rankTitleForRating(oldRating);
+      }
+    }
+    members.push([handle, info && info.c ? info.c : "", rating, rankTitle]);
+  }
+  if (!members.length && !hr.teamName) return null;
+
+  const results = [];
+  for (let i = 0; i < problemCount; i++) {
+    const raw = (hr.results || [])[i];
+    if (!Array.isArray(raw)) {
+      results.push([0, 0, null]);
+      continue;
+    }
+    const points = Number(raw[0]);
+    const rejected = Number(raw[1]);
+    const time = raw[2];
+    results.push([
+      Number.isFinite(points) && points > 0 ? points : 0,
+      Number.isFinite(rejected) && rejected > 0 ? Math.floor(rejected) : 0,
+      typeof time === "number" && Number.isFinite(time) && time >= 0 ? time : null
+    ]);
+  }
+  const hacks = Array.isArray(hr.hacks) ? hr.hacks : [0, 0];
+  return {
+    rank: 0,
+    points: Number.isFinite(Number(hr.points)) ? Number(hr.points) : 0,
+    penalty:
+      hr.penalty == null || !Number.isFinite(Number(hr.penalty)) ? null : Number(hr.penalty),
+    participantId: String(hr.participantId),
+    type,
+    members,
+    teamId: hr.teamId ? String(hr.teamId) : "",
+    teamName: hr.teamName ? String(hr.teamName) : "",
+    hacks: [Number(hacks[0]) || 0, Number(hacks[1]) || 0],
+    results
+  };
+}
+
+/**
+ * Merge the parsed "show unofficial" rows into the cached official snapshot.
+ * Official rows keep their API data (exact submission seconds, hacks, ...) and
+ * only take the unified rank; unrated/out-of-competition rows are normalized
+ * and inserted at their standings position.
+ */
+async function mergeUnofficial(cid) {
+  cid = String(cid);
+  const htmlRows = pendingUnofficial.get(cid) || [];
+  if (!htmlRows.length) throw new Error("No unofficial standings data");
+
+  const snapshot = await cacheGetContest(cid);
+  if (!snapshot) throw new Error("Contest snapshot not found");
+  if (snapshot.unofficial === true) return snapshot;
+
+  const officialRows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
+  const officialByPid = new Map();
+  for (const row of officialRows) {
+    if (row && row.participantId) officialByPid.set(String(row.participantId), row);
+  }
+
+  const htmlByPid = new Map();
+  htmlRows.forEach((hr, order) => {
+    if (!hr || !hr.participantId) return;
+    const pid = String(hr.participantId);
+    if (htmlByPid.has(pid)) return;
+    htmlByPid.set(pid, { row: hr, order });
+  });
+  if (!htmlByPid.size) throw new Error("No unofficial standings data");
+
+  const userMap = await getUserMap();
+  const hiddenHandles = [];
+  for (const pid of htmlByPid.keys()) {
+    if (officialByPid.has(pid)) continue;
+    const hr = htmlByPid.get(pid).row;
+    for (const handle of hr.handles || []) {
+      if (handle) hiddenHandles.push(String(handle));
+    }
+  }
+  if (hiddenHandles.length) {
+    await enrichUsers(hiddenHandles, userMap, null, cacheEpoch);
+  }
+
+  let ratingMap = ratingMaps.get(cid) || null;
+  if (!ratingMap) {
+    try {
+      const changes = await apiRaw(
+        API_BASE + "contest.ratingChanges?contestId=" + encodeURIComponent(cid),
+        {},
+        { retries: 2, timeoutMs: 60000 }
+      );
+      const map = buildRatingMap(changes);
+      if (map.size) {
+        ratingMap = map;
+        rememberRatingMap(cid, map);
+      }
+    } catch (_) {
+      ratingMap = null;
+    }
+  }
+
+  const problemCount = (snapshot.problems || []).length;
+  const merged = [];
+  const usedOfficial = new Set();
+  let added = 0;
+  const orderedHtml = Array.from(htmlByPid.values()).sort((a, b) => a.order - b.order);
+  for (const entry of orderedHtml) {
+    const pid = String(entry.row.participantId);
+    const tie = String(entry.row.rank);
+    const official = officialByPid.get(pid);
+    if (official) {
+      official._tie = tie;
+      merged.push(official);
+      usedOfficial.add(pid);
+    } else {
+      const row = normalizeUnofficialRow(entry.row, userMap, ratingMap, problemCount);
+      if (row) {
+        row._tie = tie;
+        merged.push(row);
+        added++;
+      }
+    }
+  }
+  // Official rows missing from the HTML pages (should be rare) go last.
+  for (const official of officialRows) {
+    if (usedOfficial.has(String(official.participantId))) continue;
+    official._tie = "api:" + String(official.rank);
+    merged.push(official);
+  }
+  if (!added) {
+    // Nothing new: keep the snapshot as official-only but avoid refetching on
+    // every visit by marking the merge as done.
+    const unchanged = {
+      ...snapshot,
+      unofficial: true,
+      unofficialAt: Date.now(),
+      fetchedAt: Date.now()
+    };
+    delete unchanged.unofficialFailedAt;
+    await saveContest(unchanged);
+    return unchanged;
+  }
+
+  // Re-number global ranks: virtual/practice rows were dropped, but Codeforces
+  // tie groups (same HTML rank) are preserved.
+  let currentRank = 0;
+  let previousTie = null;
+  merged.forEach((row, index) => {
+    const tie = row._tie == null ? "" : String(row._tie);
+    if (tie !== previousTie) {
+      currentRank = index + 1;
+      previousTie = tie;
+    }
+    row.rank = currentRank;
+    delete row._tie;
+  });
+
+  const next = {
+    ...snapshot,
+    v: CONTEST_CACHE_VERSION,
+    rows: merged,
+    unofficial: true,
+    unofficialAt: Date.now(),
+    fetchedAt: Date.now()
+  };
+  delete next.unofficialFailedAt;
+  await saveContest(next);
+  return next;
+}
+
+async function markUnofficialFailed(cid) {
+  cid = String(cid);
+  const snapshot = await cacheGetContest(cid);
+  if (!snapshot || snapshot.unofficial === true) return false;
+  snapshot.unofficialFailedAt = Date.now();
+  await cachePutContest(snapshot);
+  return true;
+}
+
 async function doLoadContest(cid, force, emit, priorityHandle = "") {
   if (!normalizeContestId(cid)) throw new ApiError("Invalid contest id");
   cid = String(cid);
@@ -738,14 +967,11 @@ async function doLoadContest(cid, force, emit, priorityHandle = "") {
   let ratingMap = null;
   const applyRatingChanges = (ratingChanges) => {
     if (ratingMap) return;
-    if (!Array.isArray(ratingChanges) || !ratingChanges.length) return;
-    const map = new Map();
-    for (const change of ratingChanges) {
-      if (!change || !change.handle) continue;
-      const oldRating = Number(change.oldRating);
-      map.set(String(change.handle).toLowerCase(), Number.isFinite(oldRating) ? oldRating : 0);
+    const map = buildRatingMap(ratingChanges);
+    if (map.size) {
+      ratingMap = map;
+      rememberRatingMap(cid, map);
     }
-    if (map.size) ratingMap = map;
   };
 
   const handles = [];
@@ -929,6 +1155,43 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return { country: info ? info.c : "" };
       }
 
+      case "unofficialBegin": {
+        const cid = normalizeContestId(msg.contestId);
+        if (!cid) return { ok: false, error: "Invalid contest id" };
+        pendingUnofficial.clear();
+        pendingUnofficial.set(String(cid), []);
+        return { ok: true };
+      }
+
+      case "unofficialChunk": {
+        const cid = normalizeContestId(msg.contestId);
+        if (!cid || !Array.isArray(msg.rows)) return { ok: false, error: "Invalid unofficial rows" };
+        const list = pendingUnofficial.get(String(cid)) || [];
+        for (const row of msg.rows) list.push(row);
+        pendingUnofficial.set(String(cid), list);
+        return { ok: true, count: list.length };
+      }
+
+      case "unofficialFinish": {
+        const cid = normalizeContestId(msg.contestId);
+        if (!cid) return { ok: false, error: "Invalid contest id" };
+        try {
+          const data = await mergeUnofficial(String(cid));
+          return { ok: true, data };
+        } catch (err) {
+          return { ok: false, error: friendlyError(err) };
+        } finally {
+          pendingUnofficial.delete(String(cid));
+        }
+      }
+
+      case "unofficialFailed": {
+        const cid = normalizeContestId(msg.contestId);
+        if (!cid) return { ok: false };
+        const marked = await markUnofficialFailed(String(cid));
+        return { ok: true, marked };
+      }
+
       case "getStats": {
         await deleteContestsExcept(null);
         const metas = await cacheGetAllMeta();
@@ -938,6 +1201,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
       case "clearCache": {
         inFlight.clear();
+        pendingUnofficial.clear();
+        ratingMaps.clear();
         await cacheClear();
         return { ok: true };
       }
